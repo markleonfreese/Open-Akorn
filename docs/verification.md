@@ -5,7 +5,7 @@
 - A synthetic regression reproduced that the prior monitor accepted a BLE client exposing no expected `0xAAAA` service, because it subscribed using only the globally scoped `0xBBB1` characteristic UUID.
 - The monitor now fails closed unless the expected service contains that characteristic with `notify` or `indicate`, then gives Bleak the exact characteristic object. It remains status-only; no write or provisioning path was added. The UUID relationship is based on protocol research and has not been verified against the owner's physical grill.
 - `python3 -m unittest discover -s tests -p test_monitor.py -v` — 19 passed; full Python suite — 59 passed; Node PWA/history suite — 10 passed. `python3 -m compileall -q monitor.py tests` and `git diff --check` passed.
-- This is local synthetic verification only. No Bluetooth device, physical grill, Android runtime, hosted CI or production deployment was tested.
+- The exact-head GitHub Actions run [46365187678](https://github.com/markleonfreese/Open-Akorn/actions/runs/46365187678) passed Python 3.11/3.13 and Android tests, lint, and APK packaging. This is CI evidence only; no Bluetooth device, physical grill runtime, or production deployment was tested.
 
 ## Legacy-app parity checkpoint
 
