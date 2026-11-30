@@ -6,12 +6,14 @@ import time
 from io import BytesIO
 from types import SimpleNamespace
 
-from monitor import (BLE_STATUS_HEADER, BLE_STATUS_UUID, FRAME, Snapshot,
+from monitor import (BLE_STATUS_HEADER, BLE_STATUS_SERVICE_UUID, BLE_STATUS_UUID,
+                     FRAME, Snapshot,
                      decode, decode_ble_status_notification, demo_reading, read_frames,
                      receive, receive_ble)
 
 # Community-documented core example plus synthetic AKORN fan extension.
 FRAME = bytes.fromhex('006900e110000045006003e81000100010321100')
+BLE_SERVICE_UUID = '0000aaaa-0000-1000-8000-00805f9b34fb'
 
 class MonitorTests(unittest.TestCase):
     def test_temperature_and_sentinels(self):
@@ -163,9 +165,47 @@ class TransportTests(unittest.TestCase):
 
 
 class BleTests(unittest.IsolatedAsyncioTestCase):
+    async def test_ble_refuses_status_characteristic_outside_expected_service(self):
+        state = Snapshot()
+        calls = {}
+
+        class FakeScanner:
+            @staticmethod
+            async def find_device_by_name(name, timeout):
+                return object()
+
+        class FakeClient:
+            services = SimpleNamespace(get_service=lambda uuid: None)
+
+            def __init__(self, device, disconnected_callback):
+                calls['disconnected_callback'] = disconnected_callback
+
+            async def __aenter__(self):
+                return self
+
+            async def __aexit__(self, *_):
+                return False
+
+            async def start_notify(self, characteristic, callback):
+                calls['started'] = characteristic
+                calls['disconnected_callback'](self)
+
+        api = SimpleNamespace(BleakScanner=FakeScanner, BleakClient=FakeClient)
+        with self.assertRaisesRegex(OSError, 'expected BLE status service'):
+            await receive_ble('Akorn-test-device', state, bleak_api=api)
+        self.assertNotIn('started', calls)
+        self.assertEqual(state.get()['state'], 'disconnected')
+
     async def test_named_ble_subscription_is_status_read_only(self):
         state = Snapshot()
         calls = {}
+        characteristic = SimpleNamespace(uuid=BLE_STATUS_UUID, properties=['notify'])
+        service = SimpleNamespace(
+            get_characteristic=lambda uuid: characteristic if uuid == BLE_STATUS_UUID else None,
+        )
+        services = SimpleNamespace(
+            get_service=lambda uuid: service if uuid == BLE_STATUS_SERVICE_UUID else None,
+        )
 
         class FakeScanner:
             @staticmethod
@@ -177,6 +217,7 @@ class BleTests(unittest.IsolatedAsyncioTestCase):
             def __init__(self, device, disconnected_callback):
                 calls['device'] = device
                 calls['disconnected_callback'] = disconnected_callback
+                self.services = services
 
             async def __aenter__(self):
                 return self
@@ -193,10 +234,41 @@ class BleTests(unittest.IsolatedAsyncioTestCase):
         await receive_ble('Akorn-test-device', state, bleak_api=api,
                           scan_timeout=2.5)
         self.assertEqual(calls['scan'], ('Akorn-test-device', 2.5))
-        self.assertEqual(calls['characteristic'], BLE_STATUS_UUID)
+        self.assertIs(calls['characteristic'], characteristic)
         self.assertEqual(state.value, decode(FRAME, 20))
         self.assertEqual(state.get()['state'], 'disconnected')
         # FakeClient deliberately exposes no write method: this path only subscribes.
+
+    async def test_ble_rejects_non_notifying_status_characteristic(self):
+        state = Snapshot()
+        calls = {}
+        characteristic = SimpleNamespace(uuid=BLE_STATUS_UUID, properties=['read'])
+        service = SimpleNamespace(get_characteristic=lambda uuid: characteristic)
+        services = SimpleNamespace(get_service=lambda uuid: service)
+
+        class FakeScanner:
+            @staticmethod
+            async def find_device_by_name(name, timeout):
+                return object()
+
+        class FakeClient:
+            def __init__(self, device, disconnected_callback):
+                self.services = services
+
+            async def __aenter__(self):
+                return self
+
+            async def __aexit__(self, *_):
+                return False
+
+            async def start_notify(self, characteristic, callback):
+                calls['started'] = characteristic
+
+        api = SimpleNamespace(BleakScanner=FakeScanner, BleakClient=FakeClient)
+        with self.assertRaisesRegex(OSError, 'notifiable BLE status characteristic'):
+            await receive_ble('Akorn-test-device', state, bleak_api=api)
+        self.assertNotIn('started', calls)
+        self.assertEqual(state.get()['state'], 'disconnected')
 
     async def test_ble_missing_device_disconnects_without_connecting(self):
         state = Snapshot()

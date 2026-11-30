@@ -13,6 +13,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlsplit
 
 FRAME = bytes.fromhex('006900e110000045006003e81000100010321100')
+BLE_STATUS_SERVICE_UUID = '0000aaaa-0000-1000-8000-00805f9b34fb'
 BLE_STATUS_UUID = '0000bbb1-0000-1000-8000-00805f9b34fb'
 BLE_STATUS_HEADER = bytes.fromhex('00191400')
 
@@ -163,6 +164,16 @@ async def receive_ble(device_name, state, bleak_api=None, scan_timeout=10):
         async with bleak_api.BleakClient(
             device, disconnected_callback=lambda _: disconnected.set(),
         ) as client:
+            service = client.services.get_service(BLE_STATUS_SERVICE_UUID)
+            if service is None:
+                raise OSError('expected BLE status service not found')
+            characteristic = service.get_characteristic(BLE_STATUS_UUID)
+            if characteristic is None:
+                raise OSError('expected notifiable BLE status characteristic not found')
+            properties = set(getattr(characteristic, 'properties', ()) or ())
+            if not properties.intersection({'notify', 'indicate'}):
+                raise OSError('expected notifiable BLE status characteristic not found')
+
             def on_notification(_sender, data):
                 try:
                     value = decode_ble_status_notification(bytes(data))
@@ -171,7 +182,7 @@ async def receive_ble(device_name, state, bleak_api=None, scan_timeout=10):
                     return
                 state.publish(value)
 
-            await client.start_notify(BLE_STATUS_UUID, on_notification)
+            await client.start_notify(characteristic, on_notification)
             await disconnected.wait()
     finally:
         state.disconnect()

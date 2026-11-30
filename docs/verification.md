@@ -1,5 +1,12 @@
 # Verification — 28 Nov 2026 AWST
 
+## BLE service identity regression — 30 Nov 2026
+
+- A synthetic regression reproduced that the prior monitor accepted a BLE client exposing no expected `0xAAAA` service, because it subscribed using only the globally scoped `0xBBB1` characteristic UUID.
+- The monitor now fails closed unless the expected service contains that characteristic with `notify` or `indicate`, then gives Bleak the exact characteristic object. It remains status-only; no write or provisioning path was added. The UUID relationship is based on protocol research and has not been verified against the owner's physical grill.
+- `python3 -m unittest discover -s tests -p test_monitor.py -v` — 19 passed; full Python suite — 59 passed; Node PWA/history suite — 10 passed. `python3 -m compileall -q monitor.py tests` and `git diff --check` passed.
+- This is local synthetic verification only. No Bluetooth device, physical grill, Android runtime, hosted CI or production deployment was tested.
+
 ## Legacy-app parity checkpoint
 
 - Latest app/source commit: `74aa81f57b52ed159cf6358e6317e243424d2a84`; source CI [46149346403](https://github.com/markleonfreese/Open-Akorn/actions/runs/46149346403) passed Python 3.11/3.13 tests and compile, PWA service-worker/session-history tests, Android unit tests, lint and APK packaging/upload. Docs-head CI [46149733487](https://github.com/markleonfreese/Open-Akorn/actions/runs/46149733487) also passed on docs commit `3e11b0835b2ca5f78ac7121c4bb8fe87b3ab435f` after a transient Kotlin plugin resolution failure on its first attempt. Local Python 3.14: 57 tests passed; Node: 10 PWA service-worker/session-history tests passed, plus JavaScript syntax, Python compilation, Android XML parsing and `git diff --check`. The Impeccable detector returned no findings for `pwa/index.html`, `pwa/styles.css` or `pwa/app.js`. Local Android Gradle remains unavailable on this Mac.
