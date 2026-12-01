@@ -65,6 +65,6 @@ For operating-system setup and common connection problems, see [install and trou
 
 ## Optional Home Assistant MQTT bridge
 
-[`ha_mqtt.py`](docs/ha-mqtt.md) builds sensor-only discovery and availability messages. `monitor.py --mqtt-host ...` can publish the existing monitor snapshot to an operator-selected local MQTT broker using the optional `requirements-ha.txt` dependency. It has no subscriptions or command topics. Measurement messages are non-retained; retained availability clears stale/disconnected probes. Simulation entities remain unavailable and publish no temperatures. The bridge is not exercised against a live broker or Home Assistant yet; see [setup and evidence limits](docs/ha-mqtt.md).
+[`ha_mqtt.py`](docs/ha-mqtt.md) builds sensor-only discovery and availability messages. `monitor.py --mqtt-host ...` can publish the existing monitor snapshot to an operator-selected local MQTT broker using the optional `requirements-ha.txt` dependency. It has no subscriptions or command topics. Measurement messages are non-retained; retained availability clears stale/disconnected probes. Simulation entities remain unavailable and publish no temperatures. A local Mosquitto smoke test used synthetic status data; no real Home Assistant instance or grill was connected. See [setup and evidence limits](docs/ha-mqtt.md).
 
 **Not a safety controller.** No command API, remote fan control, provisioning, unattended fire operation or automatic deployment in this POC. Physical compatibility is unverified. No APK or decompiled source is included.

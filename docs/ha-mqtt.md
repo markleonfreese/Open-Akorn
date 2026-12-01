@@ -34,4 +34,6 @@ Home Assistant documents retained discovery, multiple availability topics and `a
 
 ## Verification boundary
 
-Deterministic fake-client tests cover discovery/state publications, topic surface, retained flags, demo suppression, disconnection availability, shutdown and the broker Last Will. CI packaging does not establish that a broker or Home Assistant is available. This integration has not been exercised against a real broker, Home Assistant entity registry, real grill or owner network; those runtime checks remain owner-dependent. No broker address or credential is stored by Open-Akorn.
+Deterministic fake-client tests cover discovery/state publications, topic surface, retained flags, demo suppression, disconnection availability, shutdown and the broker Last Will. On 1 Dec 2026, a temporary Mosquitto 2.1.4 broker bound only to `127.0.0.1` was exercised with Paho 2.2.0 and a synthetic status fixture. The smoke confirmed six retained discovery configs, measurements only for connected fixture probes, disconnected-probe unavailability, retained offline availability after graceful shutdown, and no retained temperatures or command topics. The temporary broker process and Homebrew packages were removed after the check.
+
+This smoke did not exercise a Home Assistant entity registry, the monitor-to-grill transport, a physical grill, broker credentials/TLS or the owner's network. Those runtime checks remain unverified. CI packaging alone does not establish those behaviors. No broker address or credential is stored by Open-Akorn.
