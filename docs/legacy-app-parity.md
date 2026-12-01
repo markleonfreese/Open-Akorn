@@ -16,7 +16,7 @@ The current Android/PWA build displays live or simulated pit/probe readings, rep
 | Show current pit/probe targets | Implemented as reported values | Preserve as read-only observed state |
 | Change pit/probe targets | Not implemented | Requires completed supervised cold-grill acceptance and separate explicit authorization before any command implementation |
 | Cook timer | Implemented locally (1–1440 minutes), with no grill command. Android optionally requests notification permission and schedules an inexact local alarm; the PWA optionally shows a browser notification only when its page timer is running and the service worker is available. Android may delay alerts or lose them after reboot/force-stop; a suspended/closed PWA page can delay or miss them | Treat as a convenience timer only; use a separate reliable timer when unattended. Neither notification is a food-safety alarm |
-| Temperature graph and sessions | Current graph uses fresh °C samples; both apps keep up to 8 local sessions with at most 720 samples each, recording about once per minute. Old graphs can be reopened; the user can clear history. Simulations are excluded. Storage stays on the device and saves no grill address/name | Local session graph parity is implemented. No export, replay controls, zoom or pan. Browser storage may be cleared by the browser; app uninstall removes Android app data |
+| Temperature graph, sessions and export | Current graph uses fresh °C samples; both apps keep up to 8 local sessions with at most 720 samples each, recording about once per minute. Old graphs can be reopened, history can be cleared, and the user can explicitly export CSV from the PWA or Android file picker. Exports contain UTC sample times, connection type and temperatures only; simulation, session IDs, grill names and network addresses are excluded. This export is a local Open-Akorn addition; whether the official APK exported sessions is unverified | Local session graph and CSV export are implemented. No replay controls, zoom or pan. Browser storage may be cleared by the browser; app uninstall removes Android app data |
 | Multiple grills | Android stores up to 12 named Wi-Fi/Bluetooth profiles on the device. Selecting one only loads details; the user must tap Connect. Connecting closes the current transport first. PWA uses one gateway target. No simultaneous grill connections | Profiles contain only user label and private IPv4 or advertised BLE name; never store BLE MACs or connect automatically |
 | Door/fan status | Fan/alarm reported; door status unavailable in current contract | Show only fields the selected, verified model actually reports |
 | Home Assistant status | Optional outbound-only MQTT discovery, fresh readings and availability are implemented; Mosquitto loopback smoke passed with synthetic telemetry, but no real Home Assistant entity registry or grill was tested | Keep read-only; no command subscriptions or writable entities |
@@ -24,7 +24,7 @@ The current Android/PWA build displays live or simulated pit/probe readings, rep
 | Installation/troubleshooting | macOS, Windows, Linux and Raspberry Pi OS instructions are documented in [install-troubleshooting.md](install-troubleshooting.md) | Keep core monitor standard-library-only; MQTT dependency is optional |
 | Remote/cloud access | Not implemented | Keep no-cloud. Consider a private authenticated gateway only as a separate approved design |
 
-The public feature inventory is substantially represented in the local app, except for target changes and door status. Target changes are deliberately absent under the current safety constraint; future requirements are in [target-control-safety.md](target-control-safety.md). The legacy APK's complete behavior cannot be guaranteed from public descriptions plus the limited static inspection.
+The public feature inventory is substantially represented in the local app, except for target changes and door status. Target changes are deliberately absent under the current safety constraint; future requirements are in [target-control-safety.md](target-control-safety.md). Local CSV export is an Open-Akorn addition informed by the community implementation, not a claim that the official APK had this feature. The legacy APK's complete behavior cannot be guaranteed from public descriptions plus the limited static inspection.
 
 ## Did Char-Griller close servers that need impersonating?
 
@@ -45,7 +45,7 @@ The pinned community repository is MIT-licensed and its README documents status 
 ## Remaining implementation order
 
 1. Validate profile switching, session recording, retention and deletion with the owner on the actual phone/grill; source/build tests do not establish phone storage behavior or firmware compatibility.
-2. Keep session export/replay, richer cook journals and recipe tracking as separate future scope.
+2. Session export is implemented; replay, richer cook journals and recipe tracking remain separate future scope.
 3. Reassess target-write parity only after the physical acceptance gate and a separate explicit authorization. Until then, retain read-only behavior and state this limitation in the UI.
 
 No account, cloud service, vendor endpoint emulation, automatic provisioning, fan override, or grill command is part of this parity work.

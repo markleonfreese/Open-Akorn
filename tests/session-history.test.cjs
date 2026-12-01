@@ -78,6 +78,27 @@ test('sample count is capped and invalid temperatures become unavailable', () =>
   assert.equal(samples[0].values.pit.current, 100);
 });
 
+test('CSV export includes only session times, transport and temperature samples', () => {
+  const history = createSessionHistory(memoryStorage());
+  history.record(livePayload(), 1_700_000_000_000);
+  history.record(livePayload('tcp', 120), 1_700_000_060_000);
+  history.finish(1_700_000_070_000);
+
+  const csv = history.toCsv(history.list());
+  const lines = csv.trimEnd().split('\r\n');
+  assert.equal(lines[0], 'session_started_at_utc,sample_time_utc,transport,elapsed_seconds,pit_c,pit_target_c,probe1_c,probe1_target_c,probe2_c,probe2_target_c');
+  assert.equal(lines.length, 3);
+  assert.match(lines[1], /^2023-11-14T22:13:20\.000Z,2023-11-14T22:13:20\.000Z,Wi-Fi,0,100,110,70,80,80,90$/);
+  assert.match(lines[2], /,Wi-Fi,60,120,130,90,100,100,110$/);
+  assert.doesNotMatch(csv, /1700000000000-tcp|session-id|grill-name|192\.168\./);
+});
+
+test('CSV export returns a safe header for empty or absent history', () => {
+  const history = createSessionHistory(memoryStorage());
+  assert.equal(history.toCsv([]), 'session_started_at_utc,sample_time_utc,transport,elapsed_seconds,pit_c,pit_target_c,probe1_c,probe1_target_c,probe2_c,probe2_target_c\r\n');
+  assert.equal(history.toCsv(null), history.toCsv([]));
+});
+
 test('clear removes local records and storage failures do not break monitoring', () => {
   const storage = memoryStorage();
   const history = createSessionHistory(storage);

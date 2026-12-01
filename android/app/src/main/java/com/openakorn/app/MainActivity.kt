@@ -3,6 +3,8 @@ package com.openakorn.app
 import android.Manifest
 import android.app.Activity
 import android.app.AlertDialog
+import android.content.ActivityNotFoundException
+import android.content.Intent
 import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothGatt
@@ -35,6 +37,7 @@ import android.widget.Toast
 import java.net.SocketTimeoutException
 import java.text.DecimalFormatSymbols
 import java.text.DateFormat
+import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.UUID
@@ -87,6 +90,7 @@ class MainActivity : Activity() {
     private var pendingBleName: String? = null
     private var pendingBleDiscovery = false
     private var demoReading: TelemetryReading? = null
+    private var pendingCookSessionCsv: String? = null
     @Volatile private var activeSource = "none"
 
     private val renderTick = object : Runnable {
@@ -265,6 +269,27 @@ class MainActivity : Activity() {
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)
         super.onDestroy()
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != REQUEST_CREATE_SESSION_CSV) return
+        val csv = pendingCookSessionCsv
+        pendingCookSessionCsv = null
+        if (resultCode != Activity.RESULT_OK || csv == null) return
+        val destination = data?.data ?: run {
+            Toast.makeText(this, R.string.session_export_failed, Toast.LENGTH_SHORT).show()
+            return
+        }
+        try {
+            val output = contentResolver.openOutputStream(destination)
+                ?: throw IllegalStateException("No output stream")
+            output.use { it.write(csv.toByteArray(Charsets.UTF_8)) }
+            Toast.makeText(this, R.string.session_export_saved, Toast.LENGTH_SHORT).show()
+        } catch (_: Exception) {
+            Toast.makeText(this, R.string.session_export_failed, Toast.LENGTH_SHORT).show()
+        }
     }
 
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
@@ -1033,6 +1058,7 @@ class MainActivity : Activity() {
         val builder = AlertDialog.Builder(this)
             .setTitle(R.string.cook_sessions)
             .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(R.string.export_sessions) { _, _ -> exportCookSessions(sessions) }
             .setNeutralButton(R.string.clear_session_history) { _, _ -> confirmClearCookSessions() }
         if (sessions.isEmpty()) {
             builder.setMessage(R.string.no_saved_sessions)
@@ -1041,7 +1067,25 @@ class MainActivity : Activity() {
                 showCookSession(sessions[index])
             }
         }
-        builder.show()
+        val dialog = builder.show()
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = sessions.any { it.samples.isNotEmpty() }
+    }
+
+    private fun exportCookSessions(sessions: List<CookSession>) {
+        if (sessions.none { it.samples.isNotEmpty() }) return
+        pendingCookSessionCsv = CookSessionCsv.encode(sessions)
+        val timestamp = SimpleDateFormat("yyyyMMdd-HHmm", Locale.US).format(Date())
+        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "text/csv"
+            putExtra(Intent.EXTRA_TITLE, "open-akorn-sessions-$timestamp.csv")
+        }
+        try {
+            startActivityForResult(intent, REQUEST_CREATE_SESSION_CSV)
+        } catch (_: ActivityNotFoundException) {
+            pendingCookSessionCsv = null
+            Toast.makeText(this, R.string.session_export_failed, Toast.LENGTH_SHORT).show()
+        }
     }
 
     private fun cookSessionLabel(session: CookSession): String {
@@ -1180,6 +1224,7 @@ class MainActivity : Activity() {
     companion object {
         private const val BLE_PERMISSION_REQUEST = 4801
         private const val TIMER_NOTIFICATION_PERMISSION_REQUEST = 4802
+        private const val REQUEST_CREATE_SESSION_CSV = 7401
         private const val BLE_SCAN_TIMEOUT_MS = 12_000L
         private const val BLE_DISCOVERY_TIMEOUT_MS = 8_000L
         private const val BLE_CONNECT_TIMEOUT_MS = 15_000L

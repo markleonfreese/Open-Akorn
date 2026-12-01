@@ -13,6 +13,7 @@ const temperatureChart = document.querySelector('#temperatureChart');
 const temperatureGraphNote = document.querySelector('#temperatureGraphNote');
 const sessionList = document.querySelector('#sessionList');
 const clearSessionHistory = document.querySelector('#clearSessionHistory');
+const exportSessionHistory = document.querySelector('#exportSessionHistory');
 const showLiveGraph = document.querySelector('#showLiveGraph');
 const sessionStorageNote = document.querySelector('#sessionStorageNote');
 let sessionStorage = null;
@@ -156,6 +157,21 @@ function renderCookSessions() {
     }
   }
   clearSessionHistory.disabled = sessions.length === 0;
+  exportSessionHistory.disabled = sessions.length === 0;
+}
+
+function exportCookSessions() {
+  const sessions = cookSessions.list();
+  if (!sessions.length) return;
+  const csv = window.OpenAkornSessionHistory.toCsv(sessions);
+  const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `open-akorn-sessions-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-')}.csv`;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 function drawTemperatureChart() {
@@ -316,6 +332,8 @@ clearSessionHistory.addEventListener('click', () => {
   renderCookSessions();
   drawTemperatureChart();
 });
+
+exportSessionHistory.addEventListener('click', exportCookSessions);
 
 showLiveGraph.addEventListener('click', () => {
   selectedSessionId = null;

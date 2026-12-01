@@ -36,6 +36,40 @@
     return { id: session.id, startedAt: session.startedAt, endedAt, source: session.source, samples };
   }
 
+  function toCsv(sessions) {
+    const rows = [[
+      'session_started_at_utc', 'sample_time_utc', 'transport', 'elapsed_seconds',
+      'pit_c', 'pit_target_c', 'probe1_c', 'probe1_target_c', 'probe2_c', 'probe2_target_c',
+    ]];
+    if (!Array.isArray(sessions)) return `${rows[0].join(',')}\r\n`;
+    for (const session of sessions.slice(-MAX_SESSIONS)) {
+      if (!session || !Number.isSafeInteger(session.startedAt) ||
+          !['tcp', 'ble'].includes(session.source) || !Array.isArray(session.samples)) continue;
+      const startedAt = new Date(session.startedAt);
+      if (!Number.isFinite(startedAt.getTime())) continue;
+      const transport = session.source === 'tcp' ? 'Wi-Fi' : 'Bluetooth';
+      for (const rawSample of session.samples.slice(-MAX_SAMPLES)) {
+        const sample = cleanSample(rawSample);
+        if (!sample) continue;
+        const sampleTime = new Date(session.startedAt + sample.offsetMs);
+        if (!Number.isFinite(sampleTime.getTime())) continue;
+        const values = ['pit', 'probe1', 'probe2'].flatMap((key) => [
+          sample.values[key].current,
+          sample.values[key].target,
+        ]);
+        rows.push([
+          startedAt.toISOString(), sampleTime.toISOString(), transport,
+          (sample.offsetMs / 1000).toString(), ...values,
+        ]);
+      }
+    }
+    const cell = (value) => {
+      const text = value === null || value === undefined ? '' : String(value);
+      return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+    };
+    return `${rows.map((row) => row.map(cell).join(',')).join('\r\n')}\r\n`;
+  }
+
   function createSessionHistory(storage, options = {}) {
     const maxSessions = options.maxSessions || MAX_SESSIONS;
     const sampleIntervalMs = options.sampleIntervalMs || SAMPLE_INTERVAL_MS;
@@ -130,6 +164,7 @@
       finish,
       list,
       clear,
+      toCsv,
       storageAvailable: () => storageAvailable,
       maxSessions,
       maxSamplesPerSession: MAX_SAMPLES,
@@ -137,6 +172,6 @@
     };
   }
 
-  global.OpenAkornSessionHistory = { createSessionHistory, STORAGE_KEY };
+  global.OpenAkornSessionHistory = { createSessionHistory, toCsv, STORAGE_KEY };
   if (typeof module !== 'undefined' && module.exports) module.exports = global.OpenAkornSessionHistory;
 }(globalThis));

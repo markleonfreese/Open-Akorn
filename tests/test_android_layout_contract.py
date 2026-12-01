@@ -129,6 +129,17 @@ class AndroidLayoutContractTests(unittest.TestCase):
         application = manifest.find('application')
         self.assertEqual(application.attrib[ANDROID + 'allowBackup'], 'false')
 
+    def test_android_session_csv_export_uses_a_user_chosen_document(self):
+        activity = (ROOT / 'android/app/src/main/java/com/openakorn/app/MainActivity.kt').read_text()
+        csv_source = (ROOT / 'android/app/src/main/java/com/openakorn/app/CookSessionCsv.kt').read_text()
+        self.assertIn('setPositiveButton(R.string.export_sessions)', activity)
+        self.assertIn('Intent.ACTION_CREATE_DOCUMENT', activity)
+        self.assertIn('Intent.CATEGORY_OPENABLE', activity)
+        self.assertIn('CookSessionCsv.encode(sessions)', activity)
+        self.assertIn('openOutputStream(destination)', activity)
+        self.assertIn('session_started_at_utc', csv_source)
+        self.assertIn('probe2_target_c', csv_source)
+
     def test_dynamic_connection_alarm_and_fan_status_are_accessible_live_regions(self):
         ids = {
             node.attrib[ANDROID + 'id'].removeprefix('@+id/'): node

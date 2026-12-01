@@ -105,11 +105,14 @@
         <h2 id="sessionHistoryHeading">Cook sessions</h2>
         <button id="showLiveGraph" type="button" class="secondary-button" hidden>Show live graph</button>
       </div>
-      <p id="sessionStorageNote">Saved in this browser on this device only. Fresh real readings only; simulation is excluded. Keeps up to 8 sessions with samples about once a minute. No grill address or name is saved.</p>
+      <p id="sessionStorageNote">Saved in this browser on this device only. Fresh real readings only; simulation is excluded. Keeps up to 8 sessions with samples about once a minute. Exported CSV contains sample times, connection type and temperatures only.</p>
       <ul id="sessionList" aria-label="Saved cook sessions">
         <li>No recorded sessions yet. A session begins when fresh real grill readings arrive.</li>
       </ul>
-      <button id="clearSessionHistory" type="button" class="secondary-button">Clear local history</button>
+      <div class="session-actions">
+        <button id="exportSessionHistory" type="button" class="secondary-button">Export sessions as CSV</button>
+        <button id="clearSessionHistory" type="button" class="secondary-button">Clear local history</button>
+      </div>
     </section>
 
     <aside class="safety-note">

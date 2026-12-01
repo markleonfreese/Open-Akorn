@@ -33,7 +33,8 @@ class PwaTests(unittest.TestCase):
         self.assertTrue({'192x192', '512x512'} <= sizes)
 
     def test_app_shell_assets_are_served_but_status_is_not_cached(self):
-        for path in ('/', '/app.js', '/styles.css', '/service-worker.js', '/icon-192.png', '/icon-512.png'):
+        for path in ('/', '/app.js', '/session-history.js', '/styles.css', '/service-worker.js',
+                     '/icon.svg', '/icon-192.png', '/icon-512.png'):
             with self.subTest(path=path), urlopen(self.base + path, timeout=3) as response:
                 self.assertEqual(response.status, 200)
                 self.assertEqual(response.headers['Cache-Control'], 'no-cache')
@@ -114,6 +115,7 @@ class PwaTests(unittest.TestCase):
         history = (root / 'pwa' / 'session-history.js').read_text()
         self.assertLess(html.index('/session-history.js'), html.index('/app.js'))
         self.assertIn('id="sessionList"', html)
+        self.assertIn('id="exportSessionHistory"', html)
         self.assertIn('id="clearSessionHistory"', html)
         self.assertIn("'open-akorn-cook-sessions-v1'", history)
         self.assertIn('const MAX_SESSIONS = 8', history)
@@ -122,6 +124,11 @@ class PwaTests(unittest.TestCase):
         self.assertIn("payload?.state !== 'live'", history)
         self.assertIn("!['tcp', 'ble'].includes(session.source)", history)
         self.assertIn('cookSessions.record(payload)', script)
+        self.assertIn('window.OpenAkornSessionHistory.toCsv(sessions)', script)
+        self.assertIn('URL.createObjectURL(new Blob([csv]', script)
+        self.assertIn('link.download =', script)
+        self.assertIn('exportSessionHistory.disabled = sessions.length === 0', script)
+        self.assertIn('.session-history button:disabled', (root / 'pwa' / 'styles.css').read_text())
         self.assertIn('window.confirm(', script)
         self.assertIsNone(re.search(r'fetch\([^)]*(session|history)', script, re.IGNORECASE))
 
