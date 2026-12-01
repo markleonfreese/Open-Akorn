@@ -29,9 +29,9 @@ button { font: inherit; }
 .topbar { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin: 6px 0 22px; }
 .brand { display: flex; align-items: center; gap: 12px; }
 .brand img { flex: 0 0 auto; }
-.eyebrow { margin: 0 0 5px; color: var(--muted); font-size: 11px; font-weight: 750; letter-spacing: .11em; }
 h1 { margin: 0; font-size: clamp(24px, 5vw, 31px); line-height: 1.05; letter-spacing: -.035em; }
 h2 { margin: 0; font-size: 19px; letter-spacing: -.02em; }
+.probe-title { color: var(--muted); font-size: 14px; font-weight: 700; letter-spacing: 0; }
 .install-button { min-height: 48px; border: 0; border-radius: 999px; padding: 0 16px; background: var(--green); color: white; font-weight: 700; }
 
 .connection, .pit-panel, .probe-card, .reported-status, .cook-timer, .temperature-history, .session-history, .safety-note {
@@ -51,7 +51,6 @@ h2 { margin: 0; font-size: 19px; letter-spacing: -.02em; }
 .demo-banner { margin-top: 12px; border: 1px solid #e4bd79; border-radius: 12px; padding: 11px 13px; background: #fff4dd; color: #71470d; font-size: 13px; font-weight: 800; }
 
 .pit-panel { margin-top: 16px; padding: 20px clamp(17px, 5vw, 28px) 18px; background: var(--green); color: #fffdf7; border-color: var(--green); }
-.pit-panel .eyebrow { color: #c8d6c8; }
 .panel-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .reported-pill { border: 1px solid #7f9b83; border-radius: 999px; padding: 8px 10px; color: #e4eee1; font-size: 11px; font-weight: 700; }
 .pit-reading { display: flex; align-items: baseline; gap: 8px; margin-top: 18px; }

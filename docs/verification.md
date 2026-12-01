@@ -1,5 +1,13 @@
 # Verification — 28 Nov 2026 AWST
 
+## Home Assistant measurement metadata and probe headings — 1 Dec 2026
+
+- Current pit/probe temperature discovery now declares one decimal display precision and `state_class: measurement`, enabling Home Assistant long-term statistics. Reported target values intentionally omit measurement state class. See [Home Assistant MQTT sensors](https://www.home-assistant.io/integrations/sensor.mqtt/) and [long-term statistics](https://www.home-assistant.io/docs/configuration/long-term-statistics/).
+- PWA meat-probe labels are semantic card headings with normal title styling; labels remain clear without the small tracked uppercase eyebrow treatment.
+- Local verification: `python3 -m unittest discover -s tests -v` — 67 passed; `node --test tests/pwa-sw.test.mjs tests/session-history.test.cjs` — 10 passed; `python3 -m compileall -q monitor.py tests`, `git diff --check`, and the Impeccable detector on `pwa/index.html` and `pwa/styles.css` passed (no findings).
+- Source commit `72debda` passed exact-head GitHub Actions run [46590455344](https://github.com/markleonfreese/Open-Akorn/actions/runs/46590455344): Python 3.11/3.13 and Android tests, lint and debug APK packaging. Its first Android attempt had an external Kotlin plugin resolution failure and passed after rerun. This evidence predates the subsequent probe-heading markup refinement.
+- No live Home Assistant entity registry, owner Android device or physical grill was connected; this remains software/build evidence only.
+
 ## BLE service identity regression — 30 Nov 2026
 
 - A synthetic regression reproduced that the prior monitor accepted a BLE client exposing no expected `0xAAAA` service, because it subscribed using only the globally scoped `0xBBB1` characteristic UUID.
