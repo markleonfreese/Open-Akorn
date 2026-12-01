@@ -59,7 +59,7 @@ node --test tests/pwa-sw.test.mjs
 (cd android && ./gradlew testDebugUnitTest assembleDebug)
 ```
 
-See [research and source provenance](docs/research.md), [roadmap](docs/roadmap.md) and [agent instructions](AGENTS.md). A surviving community implementation, [chargrillerd](https://github.com/grzbiet/cg980app/tree/2236faf93f3d2b0663764a0379131d97aef77c2e), already reports Auto AKORN support; use its documented protocol as evidence rather than reinventing it.
+See [legacy feature parity and local-server feasibility](docs/legacy-app-parity.md), [future target-control safety requirements](docs/target-control-safety.md), [Wi-Fi provisioning research](docs/wifi-provisioning-research.md), [research and source provenance](docs/research.md), [roadmap](docs/roadmap.md) and [agent instructions](AGENTS.md). A surviving community implementation, [chargrillerd](https://github.com/grzbiet/cg980app/tree/2236faf93f3d2b0663764a0379131d97aef77c2e), already reports Auto AKORN support; use its documented protocol as evidence rather than reinventing it.
 
 For operating-system setup and common connection problems, see [install and troubleshooting](docs/install-troubleshooting.md).
 
