@@ -1,5 +1,10 @@
 # Verification — 28 Nov 2026 AWST
 
+## Legacy app artifact versions — 1 Dec 2026
+
+- Rechecked the [Australian App Store listing](https://apps.apple.com/au/app/char-griller/id1551650169): it currently identifies the iOS app as version 2.0.5 (24 August 2022), iPhone only. The prior bounded inspection concerned a user-supplied Android 2.0.8 APK whose authenticity was not established. These are separate artifacts; the iOS listing cannot establish Android 2.0.8 screens or service behavior.
+- A current owner-home search found no Char-Griller APK, only Open-Akorn previews. Exact Android parity and vendor API dependency remain unverified until the original package is supplied; no APK was installed or added to the public repository.
+
 ## Local probe target crossing alerts — 1 Dec 2026
 
 - Added opt-in, local notifications on Android and the PWA when a fresh real probe reading crosses its controller-reported target. Each probe can alert once per connection; missing/stale samples, simulation and the first sample already above target do not create a crossing. PWA requires browser notification permission and a visible page; Android alerts are evaluated only while the app is open and connected. This does not set controller targets and is not food-safety guidance.
