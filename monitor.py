@@ -4,6 +4,7 @@ import asyncio
 import ipaddress
 import json
 import math
+import os
 import socket
 import struct
 import threading
@@ -11,6 +12,9 @@ import time
 from pathlib import Path
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlsplit
+
+from ha_mqtt import HomeAssistantMqttAdapter
+from ha_bridge import HomeAssistantMqttBridge, local_broker_host, paho_publisher, stable_client_id
 
 FRAME = bytes.fromhex('006900e110000045006003e81000100010321100')
 BLE_STATUS_SERVICE_UUID = '0000aaaa-0000-1000-8000-00805f9b34fb'
@@ -282,6 +286,15 @@ def main():
                         help='start the gateway with simulated telemetry disconnected')
     parser.add_argument('--demo-disconnect-after', type=float,
                         help='simulate telemetry loss after this many seconds')
+    parser.add_argument('--mqtt-host', help='optional local Home Assistant MQTT broker host')
+    parser.add_argument('--mqtt-port', type=int, default=1883,
+                        help='MQTT broker port (default: 1883; use 8883 with --mqtt-tls)')
+    parser.add_argument('--mqtt-device-id', default='akorn',
+                        help='stable non-secret MQTT device ID (default: akorn)')
+    parser.add_argument('--mqtt-gateway-id', default='open-akorn',
+                        help='stable non-secret MQTT gateway ID (default: open-akorn)')
+    parser.add_argument('--mqtt-tls', action='store_true',
+                        help='verify broker TLS using the system CA store')
     args = parser.parse_args()
     demo_values = (args.demo_pit_c, args.demo_pit_target_c, args.demo_probe1_c,
                    args.demo_probe1_target_c, args.demo_probe2_c,
@@ -297,6 +310,20 @@ def main():
         parser.error('use an explicit private LAN address for your own grill')
     if args.ble_name and (not args.ble_name.startswith('Akorn-') or args.frame_size != 20):
         parser.error('BLE status monitoring requires an exact Akorn-* name and 20-byte frames')
+    mqtt_username = os.environ.get('OPEN_AKORN_MQTT_USERNAME')
+    mqtt_password = os.environ.get('OPEN_AKORN_MQTT_PASSWORD')
+    if args.mqtt_host and not 1 <= args.mqtt_port <= 65535:
+        parser.error('--mqtt-port must be between 1 and 65535')
+    mqtt_host = None
+    if args.mqtt_host:
+        try:
+            mqtt_host = local_broker_host(args.mqtt_host)
+        except ValueError as exc:
+            parser.error(str(exc))
+    if not args.mqtt_host and args.mqtt_tls:
+        parser.error('--mqtt-tls requires --mqtt-host')
+    if args.mqtt_host and bool(mqtt_username) != bool(mqtt_password):
+        parser.error('set both OPEN_AKORN_MQTT_USERNAME and OPEN_AKORN_MQTT_PASSWORD, or neither')
     configured_demo = None
     if args.demo:
         try:
@@ -316,6 +343,39 @@ def main():
     state = Snapshot()
     source = 'demo' if args.demo else 'ble' if args.ble_name else 'tcp'
     httpd = server(state, args.demo, args.port, source=source)
+    mqtt_bridge = None
+    if args.mqtt_host:
+        try:
+            adapter = HomeAssistantMqttAdapter(
+                device_id=args.mqtt_device_id,
+                gateway_id=args.mqtt_gateway_id,
+            )
+        except ValueError as exc:
+            parser.error(str(exc))
+        try:
+            import paho.mqtt.client as mqtt
+        except ImportError:
+            parser.error("MQTT publishing requires the optional dependency: python -m pip install -r requirements-ha.txt")
+        client = mqtt.Client(
+            callback_api_version=mqtt.CallbackAPIVersion.VERSION2,
+            client_id=stable_client_id(args.mqtt_gateway_id, args.mqtt_device_id),
+            protocol=mqtt.MQTTv311,
+        )
+        if mqtt_username:
+            client.username_pw_set(mqtt_username, mqtt_password)
+        if args.mqtt_tls:
+            client.tls_set()
+        mqtt_bridge = HomeAssistantMqttBridge(
+            client=client,
+            adapter=adapter,
+            snapshot=state.get,
+            demo=args.demo,
+            publisher=paho_publisher(client),
+        )
+        try:
+            mqtt_bridge.start(mqtt_host, args.mqtt_port)
+        except (OSError, ValueError) as exc:
+            parser.error(f'could not start the MQTT client: {exc}')
     def simulate():
         if args.demo_connection_failure:
             state.disconnect()
@@ -343,6 +403,8 @@ def main():
         pass
     finally:
         httpd.server_close()
+        if mqtt_bridge is not None:
+            mqtt_bridge.stop()
 
 
 if __name__ == '__main__':

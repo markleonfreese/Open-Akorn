@@ -58,7 +58,7 @@ class HomeAssistantMqttAdapter:
 
     @property
     def last_will(self):
-        """Retained gateway-offline message for a future, operator-set client."""
+        """Retained gateway-offline message used as the broker Last Will."""
         return Publication(self.gateway_availability, "offline", True)
 
     def discovery(self):
