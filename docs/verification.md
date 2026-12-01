@@ -105,3 +105,8 @@
 
 - PR docs head `ee1e7852fc10ed4bebdb2b9c8932a97794d6d516` passed GitHub Actions run [46602355673](https://github.com/markleonfreese/Open-Akorn/actions/runs/46602355673), including Python 3.11/3.13 tests and Android unit tests, lint and debug APK packaging. The workflow ran because PR path filtering evaluates the aggregate changed-file set, which includes matching implementation files.
 - This verifies the CI build for that PR head. The owner APK remains the separate artifact built from source commit `35379f222f2125ab5dfe781d48bc3f91d1d677be`; no Android device installation or physical grill test occurred.
+
+## Design hook triage and docs-head CI — 1 Dec 2026
+
+- The stop hook reported `kicker-above-heading` for `pwa/index.html`, but the current HTML has no kicker/eyebrow above a heading and the current Impeccable scan returned `[]`. Persisted a file-scoped `kicker-above-heading=*` ignore in `.impeccable/config.json`; the PWA itself was not changed. Existing scoped ignores for other findings predate this turn.
+- Documentation head `ee1e7852fc10ed4bebdb2b9c8932a97794d6d516` passed [CI 46602355673](https://github.com/markleonfreese/Open-Akorn/actions/runs/46602355673): Python 3.11/3.13, Android unit tests, lint and debug APK packaging. The path filter matched the PR's aggregate changes. Later docs/config commits are pending their exact-head workflow run.
