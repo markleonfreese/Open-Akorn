@@ -36,7 +36,7 @@
     <string name="set_local_timer">Set local timer</string>
     <string name="cancel_timer">Cancel timer</string>
     <string name="timer_minutes_hint">Minutes (1–1440)</string>
-    <string name="local_timer_limit">Runs on this device and may notify if allowed. Android can delay alerts; reboot or force-stop can cancel them. It does not change grill settings.</string>
+    <string name="local_timer_limit">Local reminder only. It does not set or read the grill’s built-in timer or receive its pause alert. Android may delay alerts; reboot or force-stop can cancel them. It does not change grill settings.</string>
     <string name="timer_cancelled">Local timer cancelled</string>
     <string name="timer_notification_permission_pending">Allow notifications to get a local timer alert. The timer still runs if you deny permission.</string>
     <string name="timer_notification_permission_denied">Timer is running in the app, but notifications are disabled.</string>
