@@ -1,6 +1,6 @@
 # Home Assistant MQTT bridge
 
-`ha_mqtt.py` builds read-only discovery, state and availability publications. `ha_bridge.py` connects an optional Paho MQTT client to the operator-selected broker and publishes the same snapshot already owned by `monitor.py`; it does not open a second grill connection. The core monitor remains standard-library-only. Install the optional dependency with `python -m pip install -r requirements-ha.txt` only when using the broker bridge.
+`ha_mqtt.py` builds read-only discovery, state and availability publications. Home Assistant discovers six Celsius current/target sensors, an alarm binary sensor, a reported fan-mode sensor, and diagnostic reading-age and last-seen sensors. `ha_bridge.py` connects an optional Paho MQTT client to the operator-selected broker and publishes the same snapshot already owned by `monitor.py`; it does not open a second grill connection. The core monitor remains standard-library-only. Install the optional dependency with `python -m pip install -r requirements-ha.txt` only when using the broker bridge.
 
 ## Run it
 
@@ -21,10 +21,11 @@ The bridge uses MQTT 3.1.1, a stable 20-character client ID derived from the two
 
 ## Message contract
 
-- Each entity uses three availability topics: gateway, physical device and that sensor. Home Assistant requires all three (`availability_mode: all`) before showing an entity as available. This distinguishes a stopped gateway from a disconnected grill and an unplugged probe.
+- Temperature and alarm entities use three availability topics: gateway, physical device and that sensor. Home Assistant requires all three (`availability_mode: all`) before showing an entity as available. This distinguishes a stopped gateway from a disconnected grill and an unplugged probe. Fan mode is unavailable without a fresh valid reading. Reading age and last-seen use gateway and per-diagnostic availability, so the last sample age/time remain visible after the grill goes offline while the gateway remains up.
 - Current pit/probe temperature entities declare `state_class: measurement` and one decimal display precision, so Home Assistant can treat them as numeric measurements for its statistics. Reported target entities remain observational setpoints and do not claim a measurement state class.
-- Discovery configuration and availability are retained. Temperature values are never retained. When telemetry is stale, disconnected, simulated or malformed, the adapter publishes offline availability and no numeric reading; it never publishes `0` as a fallback.
-- Demo data cannot mark the grill or any probe online. The fixed sensor set contains temperatures and observational targets only. There are no command topics, switches, control entities or write calls.
+- Alarm active is a read-only MQTT binary sensor with `problem` device class and explicit `ON`/`OFF` payloads. Fan mode is a diagnostic enum limited to reported `auto` and `manual` values. Reading age is a diagnostic numeric seconds value; last-seen is a timezone-aware UTC timestamp from the monitor sample. Neither is retained.
+- Discovery configuration and availability are retained. State values are never retained. When telemetry is stale, disconnected, simulated or malformed, the adapter publishes offline availability and no current measurement; it never publishes `0` as a fallback.
+- Demo data cannot mark the grill or any probe online and publishes no entity states. There are no command topics, switches, writable entities or controller write calls.
 - IDs are stable operator-chosen topic segments. Do not use IP addresses, MAC addresses, passwords or other private identifiers.
 - The MQTT client ID is a short SHA-256-derived value, so the human-readable gateway and grill labels are not sent as the broker client ID.
 - The adapter returns a retained gateway `offline` message for the Last Will. The MQTT bridge configures it before connection and only publishes `online` after a successful broker connection.
@@ -35,6 +36,6 @@ Home Assistant documents retained discovery, multiple availability topics and `a
 
 ## Verification boundary
 
-Deterministic fake-client tests cover discovery/state publications, topic surface, retained flags, demo suppression, disconnection availability, shutdown and the broker Last Will. On 1 Dec 2026, a temporary Mosquitto 2.1.4 broker bound only to `127.0.0.1` was exercised with Paho 2.2.0 and a synthetic status fixture. The smoke confirmed six retained discovery configs, measurements only for connected fixture probes, disconnected-probe unavailability, retained offline availability after graceful shutdown, and no retained temperatures or command topics. The temporary broker process and Homebrew packages were removed after the check.
+Deterministic fake-client tests cover discovery/state publications, topic surface, retained flags, demo suppression, disconnection availability, shutdown and the broker Last Will. An earlier 1 Dec 2026 smoke used a temporary Mosquitto 2.1.4 broker bound only to `127.0.0.1`, Paho 2.2.0 and a synthetic fixture. It confirmed six then-existing retained temperature/target discovery configs, connected-probe measurements, disconnected-probe unavailability, retained offline availability after shutdown, and no retained temperatures or command topics. The newer four alarm/fan/age/last-seen entities have deterministic contract tests but have not yet been run against a real broker or Home Assistant entity registry. The temporary broker process and Homebrew packages from the earlier smoke were removed.
 
 This smoke did not exercise a Home Assistant entity registry, the monitor-to-grill transport, a physical grill, broker credentials/TLS or the owner's network. Those runtime checks remain unverified. CI packaging alone does not establish those behaviors. No broker address or credential is stored by Open-Akorn.

@@ -1,10 +1,11 @@
-"""Transport-agnostic, read-only Home Assistant MQTT message adapter.
+"""Transport-agnostic, read-only Home Assistant MQTT entity adapter.
 
 This module builds messages for an injected publisher; it does not connect to
 an MQTT broker or subscribe to command topics.
 """
 
 from dataclasses import dataclass
+from datetime import datetime, timezone
 import json
 import math
 import re
@@ -45,6 +46,20 @@ def _number(value):
     )
 
 
+def _utc_timestamp(value):
+    if not isinstance(value, str):
+        return None
+    try:
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if parsed.tzinfo is None or parsed.utcoffset() is None:
+        return None
+    normalized = parsed.astimezone(timezone.utc)
+    timespec = "microseconds" if normalized.microsecond else "seconds"
+    return normalized.isoformat(timespec=timespec).replace("+00:00", "Z")
+
+
 class HomeAssistantMqttAdapter:
     """Build discovery, availability and ephemeral temperature messages."""
 
@@ -62,7 +77,7 @@ class HomeAssistantMqttAdapter:
         return Publication(self.gateway_availability, "offline", True)
 
     def discovery(self):
-        """Return retained sensor-only Home Assistant discovery configs."""
+        """Return retained read-only Home Assistant discovery configs."""
         publications = []
         for sensor_id, name, _, field in SENSORS:
             state_topic = f"{self.base}/state/{sensor_id}"
@@ -98,6 +113,66 @@ class HomeAssistantMqttAdapter:
             publications.append(Publication(
                 topic, json.dumps(config, sort_keys=True, separators=(",", ":")), True,
             ))
+        for sensor_id, name, extra in (
+            ("fan_mode", "Fan mode", {"device_class": "enum", "options": ["auto", "manual"]}),
+            ("reading_age", "Reading age", {"unit_of_measurement": "s", "suggested_display_precision": 1}),
+            ("last_seen", "Last seen", {
+                "device_class": "timestamp",
+                "value_template": "{{ as_datetime(value) }}",
+            }),
+        ):
+            unique_id = f"open_akorn_{self.gateway_id}_{self.device_id}_{sensor_id}"
+            config = {
+                "name": name,
+                "unique_id": unique_id,
+                "state_topic": f"{self.base}/state/{sensor_id}",
+                "availability": [
+                    {"topic": self.gateway_availability},
+                    {"topic": f"{self.base}/availability/{sensor_id}"},
+                ],
+                "availability_mode": "all",
+                "payload_available": "online",
+                "payload_not_available": "offline",
+                "entity_category": "diagnostic",
+                "device": {
+                    "identifiers": [f"open_akorn_{self.gateway_id}_{self.device_id}"],
+                    "name": f"Open-Akorn {self.device_id}",
+                    "manufacturer": "Char-Griller",
+                    "model": "AKORN Auto-Kamado (read-only monitor)",
+                },
+                **extra,
+            }
+            topic = f"{self.discovery_prefix}/sensor/{unique_id}/config"
+            publications.append(Publication(
+                topic, json.dumps(config, sort_keys=True, separators=(",", ":")), True,
+            ))
+        alarm_id = f"open_akorn_{self.gateway_id}_{self.device_id}_alarm_active"
+        alarm_config = {
+            "name": "Alarm active",
+            "unique_id": alarm_id,
+            "state_topic": f"{self.base}/state/alarm_active",
+            "device_class": "problem",
+            "payload_on": "ON",
+            "payload_off": "OFF",
+            "availability": [
+                {"topic": self.gateway_availability},
+                {"topic": self.device_availability},
+                {"topic": f"{self.base}/availability/alarm_active"},
+            ],
+            "availability_mode": "all",
+            "payload_available": "online",
+            "payload_not_available": "offline",
+            "device": {
+                "identifiers": [f"open_akorn_{self.gateway_id}_{self.device_id}"],
+                "name": f"Open-Akorn {self.device_id}",
+                "manufacturer": "Char-Griller",
+                "model": "AKORN Auto-Kamado (read-only monitor)",
+            },
+        }
+        publications.append(Publication(
+            f"{self.discovery_prefix}/binary_sensor/{alarm_id}/config",
+            json.dumps(alarm_config, sort_keys=True, separators=(",", ":")), True,
+        ))
         return tuple(publications)
 
     def state(self, snapshot, *, gateway_online=True, demo=False):
@@ -134,6 +209,26 @@ class HomeAssistantMqttAdapter:
             if available and gateway_online:
                 publications.append(Publication(
                     f"{self.base}/state/{sensor_id}", format(value, ".1f"), False,
+                ))
+        alarm = reading.get("alarm") if fresh else None
+        fan_mode = reading.get("fan_mode") if fresh else None
+        last_seen = _utc_timestamp(snapshot.get("last_seen_at")) if not demo else None
+        age_available = last_seen is not None and _number(age) and age >= 0 and gateway_online
+        last_seen_available = last_seen is not None and gateway_online
+        for sensor_id, available, value in (
+            ("alarm_active", isinstance(alarm, bool), "ON" if alarm is True else "OFF"),
+            ("fan_mode", fan_mode in ("auto", "manual"), fan_mode),
+            ("reading_age", age_available, format(age, ".1f") if age_available else None),
+            ("last_seen", last_seen_available, last_seen),
+        ):
+            publications.append(Publication(
+                f"{self.base}/availability/{sensor_id}",
+                "online" if available and gateway_online else "offline",
+                True,
+            ))
+            if available and gateway_online:
+                publications.append(Publication(
+                    f"{self.base}/state/{sensor_id}", str(value), False,
                 ))
         return tuple(publications)
 

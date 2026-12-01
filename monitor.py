@@ -1,6 +1,7 @@
 """Experimental read-only local monitor. No grill command path."""
 import argparse
 import asyncio
+from datetime import datetime, timezone
 import ipaddress
 import json
 import math
@@ -113,12 +114,18 @@ class Snapshot:
         self.lock = threading.Lock()
         self.value = None
         self.timestamp = None
+        self.last_seen_at = None
         self.state = 'waiting'
 
-    def publish(self, value, now=None):
+    def publish(self, value, now=None, wall_now=None):
+        wall_time = datetime.now(timezone.utc) if wall_now is None else wall_now
+        if wall_time.tzinfo is None or wall_time.utcoffset() is None:
+            raise ValueError('wall_now must include a timezone')
+        last_seen_at = wall_time.astimezone(timezone.utc).isoformat(timespec='seconds').replace('+00:00', 'Z')
         with self.lock:
             self.value = value
             self.timestamp = time.monotonic() if now is None else now
+            self.last_seen_at = last_seen_at
             self.state = 'live'
 
     def disconnect(self):
@@ -129,7 +136,12 @@ class Snapshot:
         with self.lock:
             age = None if self.timestamp is None else max(0, (time.monotonic() if now is None else now) - self.timestamp)
             state = 'stale' if self.state == 'live' and age > 5 else self.state
-            return dict(state=state, age_seconds=age, reading=self.value if state == 'live' else None)
+            return dict(
+                state=state,
+                age_seconds=age,
+                last_seen_at=self.last_seen_at,
+                reading=self.value if state == 'live' else None,
+            )
 
 
 def receive(ip, size, state, stop_event=None, retry_delay=5, port=3333):

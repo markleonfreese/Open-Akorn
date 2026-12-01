@@ -88,7 +88,7 @@ class HomeAssistantMqttBridgeTests(unittest.TestCase):
             publisher=paho_publisher(self.client),
         )
 
-    def test_publishes_retained_discovery_and_sensor_only_live_state(self):
+    def test_publishes_read_only_discovery_and_ephemeral_live_state(self):
         bridge = self.bridge()
         bridge.start("192.168.1.10", 1883)
         try:
@@ -103,7 +103,7 @@ class HomeAssistantMqttBridgeTests(unittest.TestCase):
             messages = self.client.snapshot()
             discovery = [m for m in messages if m[0].startswith("homeassistant/")]
             states = [m for m in messages if "/state/" in m[0]]
-            self.assertEqual(len(discovery), 6)
+            self.assertEqual(len(discovery), 10)
             self.assertTrue(all(m[2:] == (1, True) for m in discovery))
             self.assertTrue(all(m[2:] == (1, False) for m in states))
             self.assertFalse(any("command" in m[0] for m in messages))

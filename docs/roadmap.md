@@ -14,3 +14,5 @@
 
 ## Prototype status
 The parity implementation is code-complete for currently safe local features, pending owner-device and physical acceptance. Python gateway, shared fixtures, Android APK and PWA have local/CI checks. Physical device compatibility, owner usability, actual Android 10/11/12+ permissions, profile switching, Lenovo performance and phone-over-network access are still unverified. Simulated success is not hardware acceptance.
+
+The optional MQTT integration now includes read-only Home Assistant alarm, fan-mode, reading-age and last-seen entities alongside the existing current/target sensors. See `docs/ha-mqtt.md` and `docs/gateway-options.md`; a real Home Assistant registry check remains pending.

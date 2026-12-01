@@ -2,6 +2,7 @@
 import json
 import threading
 import unittest
+from datetime import datetime, timezone
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
@@ -9,6 +10,18 @@ from monitor import FRAME, Snapshot, decode, server
 
 
 class ProtocolFixtureTests(unittest.TestCase):
+    def test_snapshot_exposes_timezone_aware_last_seen_and_keeps_it_after_disconnect(self):
+        state = Snapshot()
+        state.publish(
+            decode(FRAME, 20), now=100,
+            wall_now=datetime(2026, 12, 1, 7, 0, 0, tzinfo=timezone.utc),
+        )
+        self.assertEqual(state.get(now=101)['last_seen_at'], '2026-12-01T07:00:00Z')
+        state.disconnect()
+        disconnected = state.get(now=102)
+        self.assertIsNone(disconnected['reading'])
+        self.assertEqual(disconnected['last_seen_at'], '2026-12-01T07:00:00Z')
+
     def test_all_probe_sentinels_are_distinct_from_zero(self):
         frame = bytearray(FRAME)
         for offset in (0, 6, 10):
@@ -57,6 +70,7 @@ class ReadOnlyHttpTests(unittest.TestCase):
                 self.assertTrue(payload['demo'])
                 self.assertEqual(payload['schema_version'], 1)
                 self.assertEqual(payload['source'], 'demo')
+                self.assertTrue(payload['last_seen_at'].endswith('Z'))
                 self.assertNotIn('raw_hex', payload['reading'])
                 self.assertEqual(response.headers['Cache-Control'], 'no-store')
             with self.assertRaises(HTTPError) as error:

@@ -1,4 +1,4 @@
-"""Optional outbound, sensor-only MQTT bridge for the local monitor."""
+"""Optional outbound, read-only MQTT entity bridge for the local monitor."""
 
 from __future__ import annotations
 
