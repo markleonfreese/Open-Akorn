@@ -28,6 +28,12 @@ class HomeAssistantMqttTests(unittest.TestCase):
             self.assertNotIn("command_topic", config)
             self.assertNotIn("value_template", config)
             self.assertEqual(config["unit_of_measurement"], "°C")
+            self.assertEqual(config["suggested_display_precision"], 1)
+            sensor_id = message.topic.rsplit("/", 2)[-2]
+            if sensor_id.endswith("_current"):
+                self.assertEqual(config["state_class"], "measurement")
+            else:
+                self.assertNotIn("state_class", config)
 
     def test_live_values_are_ephemeral_and_probe_sentinels_stay_unavailable(self):
         messages = self.adapter.state(live_snapshot())

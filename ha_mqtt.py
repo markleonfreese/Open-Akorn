@@ -64,7 +64,7 @@ class HomeAssistantMqttAdapter:
     def discovery(self):
         """Return retained sensor-only Home Assistant discovery configs."""
         publications = []
-        for sensor_id, name, _, _ in SENSORS:
+        for sensor_id, name, _, field in SENSORS:
             state_topic = f"{self.base}/state/{sensor_id}"
             sensor_availability = f"{self.base}/availability/{sensor_id}"
             unique_id = f"open_akorn_{self.gateway_id}_{self.device_id}_{sensor_id}"
@@ -74,6 +74,7 @@ class HomeAssistantMqttAdapter:
                 "state_topic": state_topic,
                 "device_class": "temperature",
                 "unit_of_measurement": "°C",
+                "suggested_display_precision": 1,
                 "availability": [
                     {"topic": self.gateway_availability},
                     {"topic": self.device_availability},
@@ -89,6 +90,10 @@ class HomeAssistantMqttAdapter:
                     "model": "AKORN Auto-Kamado (read-only monitor)",
                 },
             }
+            if field == "current_c":
+                # A current temperature is a measurement; a target is an
+                # observed setpoint, so only actual readings opt into stats.
+                config["state_class"] = "measurement"
             topic = f"{self.discovery_prefix}/sensor/{unique_id}/config"
             publications.append(Publication(
                 topic, json.dumps(config, sort_keys=True, separators=(",", ":")), True,

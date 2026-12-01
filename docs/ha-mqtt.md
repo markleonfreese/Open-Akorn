@@ -22,6 +22,7 @@ The bridge uses MQTT 3.1.1, a stable 20-character client ID derived from the two
 ## Message contract
 
 - Each entity uses three availability topics: gateway, physical device and that sensor. Home Assistant requires all three (`availability_mode: all`) before showing an entity as available. This distinguishes a stopped gateway from a disconnected grill and an unplugged probe.
+- Current pit/probe temperature entities declare `state_class: measurement` and one decimal display precision, so Home Assistant can treat them as numeric measurements for its statistics. Reported target entities remain observational setpoints and do not claim a measurement state class.
 - Discovery configuration and availability are retained. Temperature values are never retained. When telemetry is stale, disconnected, simulated or malformed, the adapter publishes offline availability and no numeric reading; it never publishes `0` as a fallback.
 - Demo data cannot mark the grill or any probe online. The fixed sensor set contains temperatures and observational targets only. There are no command topics, switches, control entities or write calls.
 - IDs are stable operator-chosen topic segments. Do not use IP addresses, MAC addresses, passwords or other private identifiers.
@@ -30,7 +31,7 @@ The bridge uses MQTT 3.1.1, a stable 20-character client ID derived from the two
 - One gateway must own the existing TCP reader. The message adapter does not open another TCP socket.
 - The MQTT bridge reads only the monitor's in-memory snapshot. It does not independently connect to the grill or cache a last-known temperature.
 
-Home Assistant documents retained discovery, multiple availability topics and `availability_mode` in the [MQTT integration reference](https://www.home-assistant.io/integrations/mqtt/). Paho's current Python client documentation describes the MQTT 3.1.1 client, callback API v2, asynchronous connection and network loop used here ([client API](https://eclipse.dev/paho/files/paho.mqtt.python/html/client.html), [usage guide](https://eclipse.dev/paho/files/paho.mqtt.python/html/)). The warning about retained state is why this adapter does not retain measurements.
+Home Assistant documents retained discovery, multiple availability topics and `availability_mode` in the [MQTT integration reference](https://www.home-assistant.io/integrations/mqtt/). Its [MQTT sensor options](https://www.home-assistant.io/integrations/sensor.mqtt/) define `state_class`, and [long-term statistics](https://www.home-assistant.io/docs/configuration/long-term-statistics/) require a numeric sensor with a state class. Current temperature entities therefore use `measurement`; observed target setpoints do not. Paho's current Python client documentation describes the MQTT 3.1.1 client, callback API v2, asynchronous connection and network loop used here ([client API](https://eclipse.dev/paho/files/paho.mqtt.python/html/client.html), [usage guide](https://eclipse.dev/paho/files/paho.mqtt.python/html/)). The warning about retained state is why this adapter does not retain measurements.
 
 ## Verification boundary
 
