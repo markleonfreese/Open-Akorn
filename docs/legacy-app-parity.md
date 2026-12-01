@@ -25,7 +25,7 @@ The current Android/PWA build displays live or simulated pit/probe readings, rep
 | Installation/troubleshooting | macOS, Windows, Linux and Raspberry Pi OS instructions are documented in [install-troubleshooting.md](install-troubleshooting.md) | Keep core monitor standard-library-only; MQTT dependency is optional |
 | Remote/cloud access | Not implemented | Keep no-cloud. Consider a private authenticated gateway only as a separate approved design |
 
-The public feature inventory is substantially represented in the local app, except for target changes and door status. Target changes are deliberately absent under the current safety constraint; future requirements are in [target-control-safety.md](target-control-safety.md). Local CSV export is an Open-Akorn addition informed by the community implementation, not a claim that the official APK had this feature. The legacy APK's complete behavior cannot be guaranteed from public descriptions plus the limited static inspection.
+The publicly documented feature inventory is represented in part. Current readings, reported targets, graph/session history, multiple Android profiles, and a local convenience timer are implemented; the local timer is not the controller timer. Controller target changes and timer writes, the controller-pause push alert, and door status remain unavailable or excluded. Target-change requirements are documented in [target-control-safety.md](target-control-safety.md). Local CSV export is an Open-Akorn addition informed by the community implementation, not a claim that the official APK had this feature. The legacy APK's complete behavior cannot be guaranteed from public descriptions plus the limited static inspection.
 
 ## Did Char-Griller close servers that need impersonating?
 
