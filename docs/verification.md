@@ -3,7 +3,8 @@
 ## Legacy app artifact versions — 1 Dec 2026
 
 - Rechecked the [Australian App Store listing](https://apps.apple.com/au/app/char-griller/id1551650169): it currently identifies the iOS app as version 2.0.5 (24 August 2022), iPhone only. The prior bounded inspection concerned a user-supplied Android 2.0.8 APK whose authenticity was not established. These are separate artifacts; the iOS listing cannot establish Android 2.0.8 screens or service behavior.
-- A current owner-home search found no Char-Griller APK, only Open-Akorn previews. Exact Android parity and vendor API dependency remain unverified until the original package is supplied; no APK was installed or added to the public repository.
+- The owner supplied the Char-Griller Android 2.0.8 APK in a private attachment. Its SHA-256 matches the earlier research record. A bounded static DEX cross-reference found app-owned TCP/UDP socket and BLE GATT call sites, plus activities referencing Wi-Fi/BLE setup, target setting, timer, power, sessions and settings. No app-owned HTTP/HTTPS client call sites or Char-Griller API hostname literal appeared in this pass. This does not rule out dynamically configured requests or establish runtime reachability/behavior. The APK was not installed or executed, and neither APK authenticity nor complete parity was verified. No APK or decoded output was added to the public repository.
+- The official vendor announcement says support in Australia/New Zealand remains “for the time being”; this is not a live backend health check. The supplied APK's global package name and Australian IP do not prove server availability. Google Play availability and backend reachability were not verified.
 
 ## Local probe target crossing alerts — 1 Dec 2026
 

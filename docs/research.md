@@ -4,6 +4,10 @@
 
 Current provisioning research and the gated future flow are documented in [wifi-provisioning-research.md](wifi-provisioning-research.md). The community packet sequence and Opulinks QuickDev guide remain reported references, not AKORN hardware validation; no credential-write path is implemented or invoked.
 
+## Android APK static follow-up — 2026-12-01
+
+The owner re-supplied the private Char-Griller 2.0.8 APK. Its SHA-256 matches the earlier static-review record. Android metadata reports package `com.jdkj.grill`, version 2.0.8/code 208, min SDK 24 and target SDK 34. A second Androguard DEX cross-reference pass confirmed app-owned TCP `Socket`, UDP `DatagramSocket`, and BLE GATT call sites. It also identified activity references for Wi-Fi/BLE connection, target, timer, power, session graph/list and settings. No app-owned HTTP/HTTPS client call sites or Char-Griller API hostname literal were identified in this bounded pass. URL-like strings and third-party crash/telemetry references do not establish a vendor API. This is static structure only: no APK install/launch, complete decompilation, exhaustive call-graph/data-flow analysis, network capture, authenticity verification, or live service check. No APK, decoded output, secrets or private traffic are stored in this repository.
+
 ## Recovered implementation
 
 - Original community announcement: https://www.reddit.com/r/smoking/comments/1tbh4jz/chargriller_gravity_980_app/ — author reports local BLE bootstrap, telemetry, web graphs, logging and alarms. Another contributor asked to adapt for AKORN; author agreed. Original https://github.com/cg980app/cg980app returned HTTP 404.
@@ -14,7 +18,7 @@ Current provisioning research and the gated future flow are documented in [wifi-
 
 ## APK: independent static evidence
 
-User-provided Char-Griller_2.0.8_APKPure.apk, SHA-256 bc5983764a8802927a3d7f13b9b2c2c821b4ddb72e4df38babccd93fd1bdb4d2. Origin/signing authenticity not independently verified. ZIP inspection found classes.dex and classes2.dex. No installation or execution. No APK or decompiled source published. JADX/APKTool not installed, dependency installation unavailable. A local lightweight DEX string-table and method instruction reference scanner located these facts:
+User-provided Char-Griller_2.0.8_APKPure.apk, SHA-256 bc5983764a8802927a3d7f13b9b2c2c821b4ddb72e4df38babccd93fd1bdb4d2. Origin/signing authenticity not independently verified. ZIP inspection found classes.dex and classes2.dex. No installation or execution. No APK or decompiled source published. JADX/APKTool and a Java runtime were unavailable; the initial lightweight DEX string-table/method scanner located these facts and a later isolated Androguard pass is recorded below:
 
 - classes.dex defines application classes under com.jdkj.grill.
 - com.jdkj.grill.impl.b static initialiser references UUIDs 0000aaaa-0000-1000-8000-00805f9b34fb, 0000bbb0-0000-1000-8000-00805f9b34fb, 0000bbb1-0000-1000-8000-00805f9b34fb; upstream independently assigns service, write and notify roles respectively.
