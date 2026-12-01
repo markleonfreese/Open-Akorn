@@ -36,7 +36,7 @@ The APK supports Android 10/API 29 and newer. The Wi-Fi option uses the controll
 
 To save a grill on this device, enter its private Wi-Fi IP or Bluetooth advertised name, tap **Save this Wi-Fi setup** or **Save this Bluetooth setup**, and give it a label. **Saved grills** loads the selected details into the connection form; tap the matching **Connect** button to switch. Selecting a profile never connects by itself, and connecting closes the current session first. Up to 12 profiles are stored locally; they do not transfer to another device or survive uninstall. The app does not store Bluetooth addresses. Phone/tablet profile UI, discovery, install flow, permissions and performance have not yet been checked on target devices.
 
-To build the latest PR source locally, install JDK 17+ and Android SDK Platform 36, accept that platform's SDK licence in the SDK Manager, then build and run fixture tests. On this Mac, Gradle could not build locally because no Android SDK is installed; no SDK licence was accepted.
+To build the latest PR source locally, install JDK 17+ and Android SDK Platform 36, accept that platform's SDK licence in the SDK Manager, then build and run fixture tests. On this Mac, Gradle cannot start because no Java runtime is available. `ANDROID_HOME` and `ANDROID_SDK_ROOT` are unset and the standard Android SDK path is absent; use hosted PR CI for Android build validation until JDK and SDK are installed.
 
 ```sh
 cd android
