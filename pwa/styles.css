@@ -65,6 +65,11 @@ h2 { margin: 0; font-size: 19px; letter-spacing: -.02em; }
 .probe-reading { display: inline-block; margin-top: 10px; font-size: clamp(34px, 9vw, 47px); line-height: 1; letter-spacing: -.045em; font-variant-numeric: tabular-nums; }
 .unit { margin-left: 4px; color: var(--muted); font-size: 15px; }
 .probe-card .target-line { margin-top: 12px; }
+.probe-alerts { margin-top: 12px; border: 1px solid var(--line); border-radius: 18px; padding: 15px 16px; background: var(--paper); }
+.probe-alerts h2 { margin: 0; }
+.probe-alerts p { margin: 6px 0 0; color: var(--muted); font-size: 12px; line-height: 1.45; }
+.probe-alerts button { min-height: 48px; margin-top: 10px; border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; background: transparent; color: var(--ink); font-weight: 700; }
+.probe-alerts button:disabled { opacity: .65; }
 
 .reported-status { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: 12px; padding: 14px 17px; }
 .reported-status > div { display: grid; gap: 5px; }
@@ -127,7 +132,7 @@ footer { padding: 17px 5px 5px; color: var(--muted); font-size: 11px; text-align
     align-content: start;
   }
   .topbar { grid-column: 1 / -1; margin: 4px 0 8px; }
-  .connection, .demo-banner, footer { grid-column: 1 / -1; }
+  .connection, .demo-banner, .probe-alerts, footer { grid-column: 1 / -1; }
   .demo-banner { margin-top: 0; }
   .pit-panel { grid-column: 1; margin-top: 0; }
   .probe-grid { grid-column: 2; margin-top: 0; }

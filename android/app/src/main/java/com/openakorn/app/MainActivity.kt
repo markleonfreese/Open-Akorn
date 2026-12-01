@@ -47,8 +47,10 @@ class MainActivity : Activity() {
     private val handler = Handler(Looper.getMainLooper())
     private val store = TelemetryStore()
     private val sessionGate = TransportSessionGate()
+    private val probeTargetAlertTracker = ProbeTargetAlertTracker()
+    private val localPreferences by lazy { getSharedPreferences("open_akorn_local", MODE_PRIVATE) }
     private val grillProfiles by lazy {
-        LocalGrillProfiles(getSharedPreferences("open_akorn_local", MODE_PRIVATE))
+        LocalGrillProfiles(localPreferences)
     }
     private val cookSessions by lazy {
         val preferences = getSharedPreferences("open_akorn_sessions", MODE_PRIVATE)
@@ -77,6 +79,9 @@ class MainActivity : Activity() {
     private val temperatureHistory = TemperatureHistory()
     private var timerFinishAnnounced = false
     private var timerNotificationScheduled = false
+    private var probeTargetAlertsEnabled = false
+    private var requestProbeTargetAlertsAfterPermission = false
+    private lateinit var probeTargetAlertsButton: Button
     private lateinit var ipInput: EditText
     private lateinit var bleNameInput: EditText
 
@@ -228,6 +233,8 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
         bindViews()
+        probeTargetAlertsEnabled = localPreferences.getBoolean("probe_target_alerts_v1", false)
+        probeTargetAlertsButton.setOnClickListener { toggleProbeTargetAlerts() }
         findViewById<Button>(R.id.demoButton).setOnClickListener { startDemo() }
         findViewById<Button>(R.id.demoSettingsButton).setOnClickListener { promptDemoScenario() }
         findViewById<Button>(R.id.disconnectButton).setOnClickListener { stopCurrentTransport("Disconnected.") }
@@ -309,6 +316,7 @@ class MainActivity : Activity() {
         fanStatusText = findViewById(R.id.fanStatusText)
         alarmStatusText = findViewById(R.id.alarmStatusText)
         cookTimerText = findViewById(R.id.cookTimerText)
+        probeTargetAlertsButton = findViewById(R.id.probeTargetAlertsButton)
         temperatureGraph = findViewById(R.id.temperatureGraph)
         ipInput = findViewById(R.id.ipInput)
         bleNameInput = findViewById(R.id.bleNameInput)
@@ -913,6 +921,7 @@ class MainActivity : Activity() {
 
     private fun stopTransportOnly() {
         sessionGate.invalidate()
+        probeTargetAlertTracker.reset()
         handler.removeCallbacks(demoTick)
         demoReading = null
         tcpStop.set(true)
@@ -953,8 +962,13 @@ class MainActivity : Activity() {
     @Deprecated("Permission callback is retained for API 29+ compatibility")
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode == TIMER_NOTIFICATION_PERMISSION_REQUEST) {
+        if (requestCode == NOTIFICATION_PERMISSION_REQUEST) {
             val granted = grantResults.isNotEmpty() && grantResults.all { it == PackageManager.PERMISSION_GRANTED }
+            if (requestProbeTargetAlertsAfterPermission) {
+                requestProbeTargetAlertsAfterPermission = false
+                if (granted) setProbeTargetAlertsEnabled(true)
+                else Toast.makeText(this, R.string.probe_target_notification_permission_denied, Toast.LENGTH_LONG).show()
+            }
             val now = SystemClock.elapsedRealtime()
             val remaining = cookTimer.remainingMillis(now)
             if (granted && remaining != null && remaining > 0L) {
@@ -985,6 +999,18 @@ class MainActivity : Activity() {
     private fun render() {
         renderCookTimer()
         val snapshot = store.snapshot(SystemClock.elapsedRealtime())
+        renderProbeTargetAlertControl()
+        if (snapshot.state == LinkState.LIVE && !snapshot.demo && snapshot.reading != null) {
+            if (probeTargetAlertsEnabled) {
+                probeTargetAlertTracker.update(snapshot.reading).forEach {
+                    ProbeTargetNotifications.showReached(this, it)
+                }
+            } else {
+                probeTargetAlertTracker.breakContinuity()
+            }
+        } else {
+            probeTargetAlertTracker.breakContinuity()
+        }
         val now = SystemClock.elapsedRealtime()
         if (snapshot.state == LinkState.LIVE) temperatureHistory.record(snapshot.reading, now)
         else if (snapshot.state == LinkState.DISCONNECTED || snapshot.state == LinkState.STALE) temperatureHistory.record(null, now)
@@ -1169,7 +1195,7 @@ class MainActivity : Activity() {
                     showDetail(getString(R.string.timer_notification_permission_pending))
                     requestPermissions(
                         arrayOf(Manifest.permission.POST_NOTIFICATIONS),
-                        TIMER_NOTIFICATION_PERMISSION_REQUEST,
+                        NOTIFICATION_PERMISSION_REQUEST,
                     )
                 } else {
                     timerNotificationScheduled = CookTimerNotifications.schedule(this, now + minutes * 60_000L)
@@ -1177,6 +1203,53 @@ class MainActivity : Activity() {
                 renderCookTimer()
             }
             .show()
+    }
+
+    private fun toggleProbeTargetAlerts() {
+        if (probeTargetAlertsEnabled) {
+            setProbeTargetAlertsEnabled(false)
+            return
+        }
+        if (ProbeTargetNotifications.canPost(this)) {
+            setProbeTargetAlertsEnabled(true)
+            return
+        }
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            requestProbeTargetAlertsAfterPermission = true
+            showDetail(getString(R.string.probe_target_notification_permission_pending))
+            requestPermissions(
+                arrayOf(Manifest.permission.POST_NOTIFICATIONS),
+                NOTIFICATION_PERMISSION_REQUEST,
+            )
+            return
+        }
+        showDetail(getString(R.string.probe_target_notification_permission_denied))
+    }
+
+    private fun setProbeTargetAlertsEnabled(enabled: Boolean) {
+        probeTargetAlertsEnabled = enabled
+        localPreferences.edit().putBoolean("probe_target_alerts_v1", enabled).apply()
+        probeTargetAlertTracker.reset()
+        if (!enabled) ProbeTargetNotifications.cancel(this)
+        renderProbeTargetAlertControl()
+        showDetail(
+            getString(
+                if (enabled) R.string.probe_target_alerts_enabled_detail
+                else R.string.probe_target_alerts_disabled_detail,
+            ),
+        )
+    }
+
+    private fun renderProbeTargetAlertControl() {
+        if (!::probeTargetAlertsButton.isInitialized) return
+        val text = when {
+            probeTargetAlertsEnabled && ProbeTargetNotifications.canPost(this) -> R.string.probe_target_alerts_enabled
+            probeTargetAlertsEnabled -> R.string.probe_target_alerts_blocked
+            else -> R.string.enable_probe_target_alerts
+        }
+        probeTargetAlertsButton.setText(text)
     }
 
     private fun renderCookTimer() {
@@ -1223,7 +1296,7 @@ class MainActivity : Activity() {
 
     companion object {
         private const val BLE_PERMISSION_REQUEST = 4801
-        private const val TIMER_NOTIFICATION_PERMISSION_REQUEST = 4802
+        private const val NOTIFICATION_PERMISSION_REQUEST = 4802
         private const val REQUEST_CREATE_SESSION_CSV = 7401
         private const val BLE_SCAN_TIMEOUT_MS = 12_000L
         private const val BLE_DISCOVERY_TIMEOUT_MS = 8_000L

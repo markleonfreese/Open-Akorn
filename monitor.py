@@ -218,6 +218,7 @@ PWA_ASSETS = {
     '/': ('index.html', 'text/html; charset=utf-8'),
     '/app.js': ('app.js', 'text/javascript; charset=utf-8'),
     '/session-history.js': ('session-history.js', 'text/javascript; charset=utf-8'),
+    '/probe-target-alerts.js': ('probe-target-alerts.js', 'text/javascript; charset=utf-8'),
     '/styles.css': ('styles.css', 'text/css; charset=utf-8'),
     '/manifest.webmanifest': ('manifest.webmanifest', 'application/manifest+json'),
     '/service-worker.js': ('service-worker.js', 'text/javascript; charset=utf-8'),

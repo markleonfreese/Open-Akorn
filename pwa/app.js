@@ -9,6 +9,8 @@ const cookTimerMinutes = document.querySelector('#cookTimerMinutes');
 const cookTimerStatus = document.querySelector('#cookTimerStatus');
 const cancelCookTimer = document.querySelector('#cancelCookTimer');
 const enableTimerNotifications = document.querySelector('#enableTimerNotifications');
+const enableProbeTargetAlerts = document.querySelector('#enableProbeTargetAlerts');
+const probeTargetAlertsNote = document.querySelector('#probeTargetAlertsNote');
 const temperatureChart = document.querySelector('#temperatureChart');
 const temperatureGraphNote = document.querySelector('#temperatureGraphNote');
 const sessionList = document.querySelector('#sessionList');
@@ -23,6 +25,8 @@ let installPrompt = null;
 let cookTimerDeadline = null;
 let cookTimerFinishedAnnounced = false;
 let timerNotificationsEnabled = typeof Notification !== 'undefined' && Notification.permission === 'granted';
+let probeTargetAlertsEnabled = false;
+let probeTargetAlertTracker = window.OpenAkornProbeTargetAlerts.createProbeTargetAlertTracker();
 let temperatureSamples = [];
 let graphSource = null;
 let lastGraphSampleAt = 0;
@@ -57,6 +61,42 @@ function notifyCookTimerFinished() {
       tag: 'open-akorn-cook-timer',
     }))
     .catch(() => {});
+}
+
+function renderProbeTargetAlertControl() {
+  if (!enableProbeTargetAlerts) return;
+  const supported = typeof Notification !== 'undefined' && window.isSecureContext && 'serviceWorker' in navigator;
+  enableProbeTargetAlerts.hidden = !supported;
+  if (!supported) return;
+  enableProbeTargetAlerts.disabled = Notification.permission === 'denied';
+  enableProbeTargetAlerts.textContent = probeTargetAlertsEnabled
+    ? 'Disable probe target alerts'
+    : Notification.permission === 'denied' ? 'Notifications blocked in browser settings' : 'Enable probe target alerts';
+  probeTargetAlertsNote.textContent = probeTargetAlertsEnabled
+    ? 'Enabled on this device. Alerts need fresh connected readings while this page stays active; target values come from the controller. Not a food-safety alert.'
+    : 'Optional local notification when a fresh connected probe reading crosses its controller-reported target. The page must stay active and connected. Not a food-safety alert.';
+}
+
+function notifyProbeTargetReached(event) {
+  if (!probeTargetAlertsEnabled || typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
+  navigator.serviceWorker.ready
+    .then((registration) => registration.showNotification(`Probe ${event.probeNumber} reached target`, {
+      body: `Reported target ${event.targetC.toFixed(1)} °C reached. Check the food with a separate thermometer; this is not a food-safety alert.`,
+      icon: '/icon-192.png',
+      tag: `open-akorn-probe-target-${event.probeNumber}`,
+    }))
+    .catch(() => {});
+}
+
+function updateProbeTargetAlerts(payload) {
+  const freshRealReading = payload?.state === 'live' && payload?.demo !== true &&
+    document.visibilityState === 'visible' && ['tcp', 'ble'].includes(payload?.source) &&
+    Number.isFinite(payload?.age_seconds) && payload.age_seconds <= 5 && payload?.reading;
+  if (!freshRealReading || !probeTargetAlertsEnabled) {
+    probeTargetAlertTracker.breakContinuity();
+    return;
+  }
+  probeTargetAlertTracker.update(payload.reading).forEach(notifyProbeTargetReached);
 }
 
 function setReading(currentId, targetId, probe) {
@@ -278,11 +318,13 @@ async function poll() {
     const payload = await response.json();
     if (payload.schema_version !== 1) throw new Error('unsupported status schema');
     renderStatus(payload);
+    updateProbeTargetAlerts(payload);
     recordTemperatureSample(payload);
     if (cookSessions.record(payload)) renderCookSessions();
   } catch (_error) {
     const payload = { state: 'unavailable', reading: null, demo: false, source: graphSource || 'unknown' };
     renderStatus(payload);
+    updateProbeTargetAlerts(payload);
     recordTemperatureSample(payload);
     if (cookSessions.record(payload)) renderCookSessions();
   } finally {
@@ -317,6 +359,29 @@ enableTimerNotifications.addEventListener('click', async () => {
   renderTimerNotificationControl();
 });
 
+enableProbeTargetAlerts.addEventListener('click', async () => {
+  if (typeof Notification === 'undefined') return;
+  if (probeTargetAlertsEnabled) {
+    probeTargetAlertsEnabled = false;
+    if (sessionStorage) {
+      try { sessionStorage.setItem('open-akorn-probe-target-alerts-v1', 'false'); } catch (_error) {}
+    }
+    probeTargetAlertTracker.reset();
+    renderProbeTargetAlertControl();
+    return;
+  }
+  try {
+    probeTargetAlertsEnabled = await Notification.requestPermission() === 'granted';
+  } catch (_error) {
+    probeTargetAlertsEnabled = false;
+  }
+  if (sessionStorage) {
+    try { sessionStorage.setItem('open-akorn-probe-target-alerts-v1', String(probeTargetAlertsEnabled)); } catch (_error) {}
+  }
+  probeTargetAlertTracker.reset();
+  renderProbeTargetAlertControl();
+});
+
 cancelCookTimer.addEventListener('click', () => {
   cookTimerDeadline = null;
   cookTimerFinishedAnnounced = false;
@@ -344,6 +409,8 @@ showLiveGraph.addEventListener('click', () => {
 });
 
 renderTimerNotificationControl();
+try { probeTargetAlertsEnabled = sessionStorage?.getItem('open-akorn-probe-target-alerts-v1') === 'true' && typeof Notification !== 'undefined' && Notification.permission === 'granted'; } catch (_error) {}
+renderProbeTargetAlertControl();
 
 window.addEventListener('beforeinstallprompt', (event) => {
   event.preventDefault();

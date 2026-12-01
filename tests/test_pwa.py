@@ -33,7 +33,7 @@ class PwaTests(unittest.TestCase):
         self.assertTrue({'192x192', '512x512'} <= sizes)
 
     def test_app_shell_assets_are_served_but_status_is_not_cached(self):
-        for path in ('/', '/app.js', '/session-history.js', '/styles.css', '/service-worker.js',
+        for path in ('/', '/app.js', '/session-history.js', '/probe-target-alerts.js', '/styles.css', '/service-worker.js',
                      '/icon.svg', '/icon-192.png', '/icon-512.png'):
             with self.subTest(path=path), urlopen(self.base + path, timeout=3) as response:
                 self.assertEqual(response.status, 200)
@@ -176,6 +176,21 @@ class PwaTests(unittest.TestCase):
         self.assertIn('id="enableTimerNotifications"', html)
         self.assertRegex(css, r'\.timer-notification-button\s*\{[^}]*min-height:\s*48px')
         self.assertIn('missed if suspended or closed', html.lower())
+
+    def test_probe_target_alerts_are_opt_in_and_require_fresh_visible_real_readings(self):
+        root = Path(__file__).resolve().parents[1]
+        html = (root / 'pwa/index.html').read_text()
+        script = (root / 'pwa/app.js').read_text()
+        tracker = (root / 'pwa/probe-target-alerts.js').read_text()
+        self.assertIn('id="enableProbeTargetAlerts"', html)
+        self.assertIn('Not a food-safety alert.', html)
+        self.assertIn("document.visibilityState === 'visible'", script)
+        self.assertIn("['tcp', 'ble'].includes(payload?.source)", script)
+        self.assertIn('payload.age_seconds <= 5', script)
+        self.assertIn('probeTargetAlertTracker.breakContinuity()', script)
+        self.assertIn("payload?.demo !== true", script)
+        self.assertIn('before.current < target && current >= target', tracker)
+        self.assertIsNone(re.search(r'fetch\([^)]*(command|setTemp|fan|timer)', script, re.IGNORECASE))
 
 
 if __name__ == '__main__':

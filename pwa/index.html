@@ -62,6 +62,12 @@
       </article>
     </section>
 
+    <section class="probe-alerts" aria-labelledby="probeAlertsHeading">
+      <h2 id="probeAlertsHeading">Probe target alerts</h2>
+      <button id="enableProbeTargetAlerts" class="secondary-button" type="button" hidden>Enable probe target alerts</button>
+      <p id="probeTargetAlertsNote">Optional local notification when a fresh connected probe reading crosses its controller-reported target. The page must stay active and connected. Not a food-safety alert.</p>
+    </section>
+
     <section class="reported-status" aria-label="Reported controller status">
       <div>
         <span class="status-label">Fan mode</span>
@@ -122,6 +128,7 @@
     <footer>Local gateway only · no account or cloud · live status is never cached</footer>
   </main>
   <script src="/session-history.js" defer></script>
+  <script src="/probe-target-alerts.js" defer></script>
   <script src="/app.js" defer></script>
 </body>
 </html>

@@ -1,5 +1,11 @@
 # Verification — 28 Nov 2026 AWST
 
+## Local probe target crossing alerts — 1 Dec 2026
+
+- Added opt-in, local notifications on Android and the PWA when a fresh real probe reading crosses its controller-reported target. Each probe can alert once per connection; missing/stale samples, simulation and the first sample already above target do not create a crossing. PWA requires browser notification permission and a visible page; Android alerts are evaluated only while the app is open and connected. This does not set controller targets and is not food-safety guidance.
+- Deterministic Python suite: 74 passed. Node service-worker, session-history and probe-alert tracker tests: 16 passed. Python compilation, JavaScript syntax, Android XML parsing and `git diff --check` passed. Local Android Gradle compilation is unavailable because this Mac has no Java runtime; exact-head Android CI remains pending.
+- No physical grill, Android runtime, PWA browser notification runtime or food thermometer was used. Alert delivery and firmware-reported thresholds still need owner-device validation; use an independent thermometer for food safety.
+
 ## Home Assistant measurement metadata and probe headings — 1 Dec 2026
 
 - Current pit/probe temperature discovery now declares one decimal display precision and `state_class: measurement`, enabling Home Assistant long-term statistics. Reported target values intentionally omit measurement state class. See [Home Assistant MQTT sensors](https://www.home-assistant.io/integrations/sensor.mqtt/) and [long-term statistics](https://www.home-assistant.io/docs/configuration/long-term-statistics/).
