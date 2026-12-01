@@ -1,5 +1,9 @@
 # Research and protocol evidence — 2026-11-26 AWST
 
+## Wi-Fi provisioning follow-up
+
+Current provisioning research and the gated future flow are documented in [wifi-provisioning-research.md](wifi-provisioning-research.md). The community packet sequence and Opulinks QuickDev guide remain reported references, not AKORN hardware validation; no credential-write path is implemented or invoked.
+
 ## Recovered implementation
 
 - Original community announcement: https://www.reddit.com/r/smoking/comments/1tbh4jz/chargriller_gravity_980_app/ — author reports local BLE bootstrap, telemetry, web graphs, logging and alarms. Another contributor asked to adapt for AKORN; author agreed. Original https://github.com/cg980app/cg980app returned HTTP 404.
