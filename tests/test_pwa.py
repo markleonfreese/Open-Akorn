@@ -72,6 +72,15 @@ class PwaTests(unittest.TestCase):
         self.assertIn('<h2 id="pitLabel">Cooking chamber temperature</h2>', panel.group('body'))
         self.assertNotIn('eyebrow', panel.group('body'))
 
+    def test_meat_probe_labels_are_semantic_headings_not_kickers(self):
+        html = (Path(__file__).resolve().parents[1] / 'pwa' / 'index.html').read_text()
+        cards = re.findall(r'<article class="probe-card">(?P<body>.*?)</article>', html, re.DOTALL)
+        self.assertEqual(len(cards), 2)
+        for index, body in enumerate(cards, start=1):
+            with self.subTest(probe=index):
+                self.assertIn(f'<h2 class="probe-title">Meat probe {index}</h2>', body)
+                self.assertNotIn('eyebrow', body)
+
     def test_local_timer_is_explicitly_local_and_has_bounded_minutes(self):
         root = Path(__file__).resolve().parents[1]
         html = (root / 'pwa' / 'index.html').read_text()
