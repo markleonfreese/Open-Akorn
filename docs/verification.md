@@ -1,5 +1,12 @@
 # Verification — 28 Nov 2026 AWST
 
+## Saved-grill unit preference and preview 0.1.3 — 2 Dec 2026 AWST
+
+- Android now gives each saved grill a stable local profile ID and uses that ID for its display-unit preference, including TCP, manual BLE and discovered BLE connection flows. Loading/selecting a saved profile selects its own preference before connection. Older three-field saved-profile records receive deterministic IDs; endpoint-keyed Celsius/Fahrenheit choices migrate on profile load, save or connect. Unsaved connections keep the prior hashed endpoint key. Canonical telemetry, graphs, session records, CSV and MQTT remain Celsius.
+- Local `python3 -m unittest discover -s tests`: 83 passed. Node tests: 19 passed. Python compileall, PWA JavaScript syntax and `git diff --check` passed. Exact implementation head `33627c76d3281c4d20cfd637388913c1bae2eca4` passed [CI 46878891221](https://github.com/markleonfreese/Open-Akorn/actions/runs/46878891221): Android unit tests, lint and APK packaging; Python 3.11/3.13 tests, compile and PWA cache checks.
+- APK [`Open-Akorn-debug-0.1.3-33627c7.apk`](/Users/markfreese/Downloads/Open-Akorn-debug-0.1.3-33627c7.apk), package `com.openakorn.app`, version `0.1.3`/code 4, 2,927,832 bytes, SHA-256 `53421be6140c063b5e1f8c73df000005ec07a2e1f9918bd7aac0061ba05d63bf`; `unzip -t` passed. CI artifact `open-akorn-debug-33627c76d3281c4d20cfd637388913c1bae2eca4` expires 9 December 2026. It uses ephemeral CI debug signing; owner device upgrade/install remains untested.
+- No Java runtime or `adb` is available on this Mac. The code and synthetic tests do not verify Android runtime behavior, physical unit matching, or per-grill persistence on an owner phone.
+
 ## AU/NZ app coexistence guidance — 2 Dec 2026 AWST
 
 - The owner guide now tells Australian/New Zealand owners to keep the official app for OEM grill target, controller timer and power functions excluded from Open-Akorn. It recommends closing/disconnecting one app before using the other; that one-client constraint remains community-reported, not owner-device verified. It also clarifies that an Australian IP address does not prove vendor service reachability.
