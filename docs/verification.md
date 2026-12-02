@@ -1,5 +1,11 @@
 # Verification — 28 Nov 2026 AWST
 
+## Shared protocol fixture provenance — 2 Dec 2026 AWST
+
+- Clarified that every valid byte fixture is synthetic and exercises a layout inferred from static APK inspection; none is an observed controller capture. Renamed the synthetic Fahrenheit/Celsius fixtures and relabelled the malformed packed-unit vector from APK-static to `synthetic-invalid`. Python and Kotlin fixture tests now enforce the allowed provenance labels and require valid vectors to be marked synthetic.
+- Local validation on the change: Python 83/83, Node 19/19, Python compileall, PWA JavaScript syntax and `git diff --check` passed. Exact PR head `e0cf657df88751831ca5ba11d402435b2ae06e7a` passed [CI 46882677889](https://github.com/markleonfreese/Open-Akorn/actions/runs/46882677889): Python 3.11/3.13 tests, Android unit tests, lint and debug APK packaging.
+- No application source changed. The owner candidate remains APK 0.1.3 built from source `33627c76d3281c4d20cfd637388913c1bae2eca4`, with SHA-256 `53421be6140c063b5e1f8c73df000005ec07a2e1f9918bd7aac0061ba05d63bf`. Neither static-derived fixtures nor CI establish the actual native unit or status fields on the owner's grill.
+
 ## Saved-grill unit preference and preview 0.1.3 — 2 Dec 2026 AWST
 
 - Android now gives each saved grill a stable local profile ID and uses that ID for its display-unit preference, including TCP, manual BLE and discovered BLE connection flows. Loading/selecting a saved profile selects its own preference before connection. Older three-field saved-profile records receive deterministic IDs; endpoint-keyed Celsius/Fahrenheit choices migrate on profile load, save or connect. Unsaved connections keep the prior hashed endpoint key. Canonical telemetry, graphs, session records, CSV and MQTT remain Celsius.
