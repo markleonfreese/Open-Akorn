@@ -1,5 +1,12 @@
 # Verification — 28 Nov 2026 AWST
 
+## Owner preview 0.1.1 and exact-head checks — 2 Dec 2026 AWST
+
+- Exact source head `910523f3fd6f1b57d2d6918144b5fc0e10f0785f` passed [GitHub Actions run 46839563613](https://github.com/markleonfreese/Open-Akorn/actions/runs/46839563613): Android unit tests, lint and debug APK packaging; Python 3.11/3.13 tests, Python compilation and PWA cache-boundary checks. Local verification on this head also passed 81 Python tests, 19 Node tests, JavaScript syntax checks, Python compileall, Android XML parsing and `git diff --check`.
+- Downloaded owner APK: [`Open-Akorn-debug-0.1.1-910523f.apk`](/Users/markfreese/Downloads/Open-Akorn-debug-0.1.1-910523f.apk), package `com.openakorn.app`, version `0.1.1` (`versionCode=2`), 2,922,608 bytes, SHA-256 `48fa7ca5c633d921d925af7473c5c9cef84a038f6429c90f90b6c84e8506faf2`. `unzip -t` passed. Artifact `open-akorn-debug-910523f3fd6f1b57d2d6918144b5fc0e10f0785f` expires 9 December 2026. This is an ephemeral CI debug signature; Android device installation, in-place upgrade compatibility and physical grill behavior remain unverified.
+- Live chamber high/low convenience alerts are deliberately disabled in both Android and PWA until protocol fields and fresh telemetry have been validated on the physical controller. Threshold configuration and test notifications are available; simulated telemetry cannot enable live alerts.
+- The supplied Android 2.0.8 app uses global package `com.jdkj.grill`. The official Char-Griller notice says Australia/New Zealand support continues “for the time being”; this establishes the vendor's stated regional policy, not current backend uptime or successful device pairing. Open-Akorn remains an independent local fallback.
+
 ## High/low chamber alerts, diagnostics and regional app review — 2 Dec 2026 AWST
 
 - Added chamber high/low settings for Celsius thresholds, 30–3600 second dwell and rearm hysteresis. Fixture tests cover freshness, continuity and hysteresis; the Android/PWA live alert path is hard-gated off until physical protocol validation. The explicit test notification works independently of grill data.
