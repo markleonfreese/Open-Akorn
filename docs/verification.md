@@ -1,5 +1,10 @@
 # Verification — 28 Nov 2026 AWST
 
+## AU/NZ app coexistence guidance — 2 Dec 2026 AWST
+
+- The owner guide now tells Australian/New Zealand owners to keep the official app for OEM grill target, controller timer and power functions excluded from Open-Akorn. It recommends closing/disconnecting one app before using the other; that one-client constraint remains community-reported, not owner-device verified. It also clarifies that an Australian IP address does not prove vendor service reachability.
+- Rechecked Char-Griller's official regional notice: it says AU/NZ app support continues “for the time being.” No app code or protocol behavior changed. This docs-only update awaits exact-head CI; Android phone and physical grill validation remain outstanding.
+
 ## Fail-closed legacy profile, PWA viewport review and preview 0.1.2 — 2 Dec 2026 AWST
 
 - The legacy 16-byte community candidate no longer receives a guessed Fahrenheit interpretation. Python and Android reject it as `ambiguous-status-profile`; live TCP frame selection is restricted to the APK-derived 20-byte profile. The shared provenance-labelled fixture asserts rejection on both platforms. `docs/status-contract.md` records that its unit/status meanings remain unresolved. The future **Restore controller to Celsius** and **Keep controller in Celsius** requirements are explicitly documented; neither has a write path.
