@@ -96,6 +96,10 @@ Replace the example with the exact name observed. This subscribes to status noti
 
 Use this checklist with the full procedure in [bench.md](bench.md). Keep the grill cold and the factory controller unchanged. Stop at any mismatch; do not add fuel or ignite.
 
+- [ ] On the owner phone/tablet, install the current APK and run **Try demo**; check portrait/landscape, larger text and navigation on the target Android version. Record any crash, overflow or unusable control.
+- [ ] Use **Send test notification** and verify OS delivery after granting permission. This tests notification delivery only; live chamber alerts remain gated on validated telemetry.
+- [ ] Save two local grill profiles if available. Set a different dashboard unit for each; switch profiles, close/reopen the app and verify each choice persists. Check that native-unit reporting is labelled separately and that display-unit changes do not alter controller settings.
+- [ ] On an Android 10 / 2 GB device if available, repeat the demo and reconnect flow; note cold-start time, memory pressure, disconnect/reconnect behavior and any app termination. Do not infer this from emulator or CI results.
 - [ ] Record model, firmware, Android version, phone/tablet model, and test commit; keep identifiers private.
 - [ ] Start with **Try demo**, confirm SIMULATION is clear, and verify both Celsius and disconnected-probe display.
 - [ ] Choose one transport (TCP or BLE); close the official app and other monitor clients first.
@@ -110,6 +114,10 @@ Copy the table into a private note and share only sanitised observations. Keep M
 
 | Check | Observed / pass / fail |
 |---|---|
+| Owner phone/tablet model, Android version and available RAM | |
+| Demo, orientation, larger text and notification test | |
+| Saved-profile unit persistence across switch/reopen | |
+| Android cold start, memory and reconnect observations | |
 | Exact model and firmware if visible | |
 | Test commit and Python version | |
 | TCP or BLE | |
