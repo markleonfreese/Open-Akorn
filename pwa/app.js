@@ -4,6 +4,7 @@ const stateDot = document.querySelector('#stateDot');
 const ageText = document.querySelector('#ageText');
 const demoBanner = document.querySelector('#demoBanner');
 const installButton = document.querySelector('#installButton');
+const displayUnitPreference = document.querySelector('#displayUnitPreference');
 const cookTimerForm = document.querySelector('#cookTimerForm');
 const cookTimerMinutes = document.querySelector('#cookTimerMinutes');
 const cookTimerStatus = document.querySelector('#cookTimerStatus');
@@ -31,9 +32,24 @@ let temperatureSamples = [];
 let graphSource = null;
 let lastGraphSampleAt = 0;
 let selectedSessionId = null;
+let latestStatusPayload = null;
+let preferredDisplayUnit = 'celsius';
+try {
+  if (['celsius', 'fahrenheit'].includes(sessionStorage?.getItem('open-akorn-display-unit-v1'))) {
+    preferredDisplayUnit = sessionStorage.getItem('open-akorn-display-unit-v1');
+  }
+} catch (_error) {}
 
 function temperature(value) {
   return typeof value === 'number' && Number.isFinite(value) ? value.toFixed(1) : '—';
+}
+
+function displayUnitSuffix() { return preferredDisplayUnit === 'fahrenheit' ? '°F' : '°C'; }
+
+function displayTemperature(valueC) {
+  if (typeof valueC !== 'number' || !Number.isFinite(valueC)) return `— ${displayUnitSuffix()}`;
+  const displayed = preferredDisplayUnit === 'fahrenheit' ? valueC * 9 / 5 + 32 : valueC;
+  return `${displayed.toFixed(1)} ${displayUnitSuffix()}`;
 }
 
 function setTextIfChanged(element, value) {
@@ -81,7 +97,7 @@ function notifyProbeTargetReached(event) {
   if (!probeTargetAlertsEnabled || typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
   navigator.serviceWorker.ready
     .then((registration) => registration.showNotification(`Probe ${event.probeNumber} reached target`, {
-      body: `Reported target ${event.targetC.toFixed(1)} °C reached. Check the food with a separate thermometer; this is not a food-safety alert.`,
+      body: `Reported target ${displayTemperature(event.targetC)} reached. Check the food with a separate thermometer; this is not a food-safety alert.`,
       icon: '/icon-192.png',
       tag: `open-akorn-probe-target-${event.probeNumber}`,
     }))
@@ -100,8 +116,8 @@ function updateProbeTargetAlerts(payload) {
 }
 
 function setReading(currentId, targetId, probe) {
-  setTextIfChanged(document.querySelector(`#${currentId}`), temperature(probe?.current_c));
-  setTextIfChanged(document.querySelector(`#${targetId}`), `${temperature(probe?.target_c)} °C`);
+  setTextIfChanged(document.querySelector(`#${currentId}`), displayTemperature(probe?.current_c));
+  setTextIfChanged(document.querySelector(`#${targetId}`), `Target ${displayTemperature(probe?.target_c)}`);
 }
 
 function renderCookTimer(now = Date.now()) {
@@ -281,6 +297,7 @@ function drawTemperatureChart() {
 }
 
 function renderStatus(payload) {
+  latestStatusPayload = payload;
   const state = payload?.state || 'unavailable';
   const live = state === 'live' && payload?.reading;
   const isDemo = payload?.demo === true || payload?.source === 'demo';
@@ -292,13 +309,15 @@ function renderStatus(payload) {
   setTextIfChanged(detailText, isDemo
     ? 'Fixture data only. No grill is connected.'
     : live
-      ? `Unverified hardware telemetry · controller reports ${reportedUnit}; dashboard displays Celsius · monitoring only`
+      ? `Unverified hardware telemetry · controller reports ${reportedUnit}; dashboard displays ${preferredDisplayUnit === 'fahrenheit' ? 'Fahrenheit' : 'Celsius'} · monitoring only`
       : 'No fresh reading is shown. Check the local monitor connection.');
   setTextIfChanged(ageText, live && typeof payload.age_seconds === 'number' ? `${Math.floor(payload.age_seconds)}s ago` : '—');
 
   const reading = live ? payload.reading : null;
-  setTextIfChanged(document.querySelector('#pitCurrent'), temperature(reading?.pit?.current_c));
-  setTextIfChanged(document.querySelector('#pitTarget'), `${temperature(reading?.pit?.target_c)} °C`);
+  setTextIfChanged(document.querySelector('#pitCurrent'), displayTemperature(reading?.pit?.current_c));
+  setTextIfChanged(document.querySelector('#pitTarget'), `Target ${displayTemperature(reading?.pit?.target_c)}`);
+  setTextIfChanged(document.querySelector('#pitUnit'), displayUnitSuffix());
+  document.querySelectorAll('.temperature-unit').forEach((element) => setTextIfChanged(element, displayUnitSuffix()));
   setReading('probe1Current', 'probe1Target', reading?.probe1);
   setReading('probe2Current', 'probe2Target', reading?.probe2);
   setTextIfChanged(document.querySelector('#fanStatus'), reading?.fan_mode
@@ -411,6 +430,12 @@ showLiveGraph.addEventListener('click', () => {
 });
 
 renderTimerNotificationControl();
+displayUnitPreference.value = preferredDisplayUnit;
+displayUnitPreference.addEventListener('change', () => {
+  preferredDisplayUnit = displayUnitPreference.value === 'fahrenheit' ? 'fahrenheit' : 'celsius';
+  try { sessionStorage?.setItem('open-akorn-display-unit-v1', preferredDisplayUnit); } catch (_error) {}
+  renderStatus(latestStatusPayload);
+});
 try { probeTargetAlertsEnabled = sessionStorage?.getItem('open-akorn-probe-target-alerts-v1') === 'true' && typeof Notification !== 'undefined' && Notification.permission === 'granted'; } catch (_error) {}
 renderProbeTargetAlertControl();
 

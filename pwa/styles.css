@@ -39,6 +39,10 @@ h2 { margin: 0; font-size: 19px; letter-spacing: -.02em; }
   border-radius: 18px;
   background: var(--paper);
 }
+.display-unit-panel { display: grid; grid-template-columns: 1fr minmax(140px, 220px); gap: 8px 12px; align-items: center; margin-top: 12px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--paper); }
+.display-unit-panel label { font-weight: 700; }
+.display-unit-panel select { min-height: 44px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; color: var(--ink); background: var(--paper); font: inherit; }
+.display-unit-panel p { grid-column: 1 / -1; margin: 0; color: var(--muted); font-size: 12px; }
 
 .connection { display: flex; align-items: center; gap: 12px; min-height: 72px; padding: 14px 16px; }
 .state-dot { width: 11px; height: 11px; flex: 0 0 auto; border-radius: 50%; background: #8b9189; box-shadow: 0 0 0 4px #eef0eb; }
@@ -145,6 +149,7 @@ footer { padding: 17px 5px 5px; color: var(--muted); font-size: 11px; text-align
 }
 
 @media (max-width: 370px) {
+.display-unit-panel { grid-template-columns: 1fr; }
   .topbar { gap: 10px; }
   .brand { gap: 8px; }
   .brand img { width: 40px; height: 40px; }

@@ -21,7 +21,11 @@ object ProbeTargetNotifications {
         return permissionGranted && manager?.areNotificationsEnabled() == true
     }
 
-    fun showReached(context: Context, event: ProbeTargetReached) {
+    fun showReached(
+        context: Context,
+        event: ProbeTargetReached,
+        displayUnit: DisplayUnit = DisplayUnit.CELSIUS,
+    ) {
         if (!canPost(context)) return
         createChannel(context)
         val requestCode = if (event.probeNumber == 1) PROBE_1_NOTIFICATION_ID else PROBE_2_NOTIFICATION_ID
@@ -38,7 +42,13 @@ object ProbeTargetNotifications {
         val notification = Notification.Builder(context, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_dialog_info)
             .setContentTitle(context.getString(R.string.probe_target_notification_title, event.probeNumber))
-            .setContentText(context.getString(R.string.probe_target_notification_body, event.targetC))
+            .setContentText(
+                context.getString(
+                    R.string.probe_target_notification_body,
+                    displayUnit.fromCelsius(event.targetC),
+                    displayUnit.suffix,
+                ),
+            )
             .setCategory(Notification.CATEGORY_STATUS)
             .setAutoCancel(true)
             .setOnlyAlertOnce(true)

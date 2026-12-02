@@ -32,6 +32,19 @@ class PwaTests(unittest.TestCase):
         sizes = {icon['sizes'] for icon in manifest['icons']}
         self.assertTrue({'192x192', '512x512'} <= sizes)
 
+    def test_display_unit_preference_is_local_while_graph_history_and_ha_remain_celsius(self):
+        root = Path(__file__).resolve().parents[1]
+        html = (root / 'pwa' / 'index.html').read_text()
+        script = (root / 'pwa' / 'app.js').read_text()
+        worker = (root / 'pwa' / 'service-worker.js').read_text()
+        self.assertIn('id="displayUnitPreference"', html)
+        self.assertIn('Saved in this browser on this device', html)
+        self.assertIn('Graphs, session history and Home Assistant use Celsius', html)
+        self.assertIn("open-akorn-display-unit-v1", script)
+        self.assertIn('valueC * 9 / 5 + 32', script)
+        self.assertIn("'open-akorn-shell-v12'", worker)
+        self.assertIn("const summary = ['pit', 'probe1', 'probe2']", script)
+
     def test_app_shell_assets_are_served_but_status_is_not_cached(self):
         for path in ('/', '/app.js', '/session-history.js', '/probe-target-alerts.js', '/styles.css', '/service-worker.js',
                      '/icon.svg', '/icon-192.png', '/icon-512.png'):

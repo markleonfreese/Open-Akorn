@@ -86,6 +86,13 @@
             android:textColor="@color/akorn_muted"
             android:textSize="13sp" />
 
+        <Button
+            android:id="@+id/displayUnitButton"
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:layout_marginTop="8dp"
+            android:text="@string/display_unit_celsius" />
+
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"

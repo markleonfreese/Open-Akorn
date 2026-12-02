@@ -30,7 +30,7 @@ test('install cache contains static shell assets including session history, neve
   let installPromise;
   listeners.install({ waitUntil: (promise) => { installPromise = promise; } });
   await installPromise;
-  assert.deepEqual(cacheCalls.opened, ['open-akorn-shell-v11']);
+  assert.deepEqual(cacheCalls.opened, ['open-akorn-shell-v12']);
   assert.ok(cacheCalls.added.includes('/'));
   assert.ok(cacheCalls.added.includes('/session-history.js'));
   assert.ok(cacheCalls.added.includes('/probe-target-alerts.js'));

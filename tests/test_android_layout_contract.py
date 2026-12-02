@@ -36,6 +36,20 @@ def contrast_ratio(first, second):
 
 
 class AndroidLayoutContractTests(unittest.TestCase):
+    def test_display_unit_choice_is_local_per_connection_and_graphs_stay_celsius(self):
+        layout = parse(RES / 'layout' / 'monitor_dashboard.xml')
+        ids = {node.attrib.get(ANDROID + 'id', '') for node in layout.iter()}
+        self.assertIn('@+id/displayUnitButton', ids)
+        height = next(node for node in layout.iter() if node.attrib.get(ANDROID + 'id') == '@+id/displayUnitButton').attrib.get(ANDROID + 'layout_height')
+        self.assertGreaterEqual(int(height.removesuffix('dp')), 48)
+        source = (ROOT / 'android/app/src/main/java/com/openakorn/app/DisplayUnit.kt').read_text()
+        activity = (ROOT / 'android/app/src/main/java/com/openakorn/app/MainActivity.kt').read_text()
+        strings = (RES / 'values' / 'strings.xml').read_text()
+        self.assertIn('per-connection display choices are local only', source.lower())
+        self.assertIn('connectionKey("tcp"', activity)
+        self.assertIn('connectionKey("ble"', activity)
+        self.assertIn('graphs and exported history stay in Celsius', strings)
+
     @classmethod
     def setUpClass(cls):
         cls.panels = {

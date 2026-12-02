@@ -52,6 +52,8 @@ class MainActivity : Activity() {
     private val grillProfiles by lazy {
         LocalGrillProfiles(localPreferences)
     }
+    private val displayUnits by lazy { DisplayUnitPreferences(localPreferences) }
+    private var displayConnectionKey = "display_unit_demo"
     private val cookSessions by lazy {
         val preferences = getSharedPreferences("open_akorn_sessions", MODE_PRIVATE)
         CookSessionHistory(
@@ -243,6 +245,7 @@ class MainActivity : Activity() {
         findViewById<Button>(R.id.bleButton).setOnClickListener { startBleFromInput() }
         findViewById<Button>(R.id.bleDiscoverButton).setOnClickListener { requestBleDiscovery() }
         findViewById<Button>(R.id.savedGrillsButton).setOnClickListener { showSavedGrills() }
+        findViewById<Button>(R.id.displayUnitButton).setOnClickListener { chooseDisplayUnit() }
         findViewById<Button>(R.id.saveWifiProfileButton).setOnClickListener {
             saveCurrentProfile(GrillProfileTransport.WIFI_TCP)
         }
@@ -442,6 +445,7 @@ class MainActivity : Activity() {
     }
 
     private fun startDemo(scenario: DemoScenario? = null, connectionFailure: Boolean = false) {
+        displayConnectionKey = "display_unit_demo"
         stopTransportOnly()
         temperatureHistory.clear()
         activeSource = "demo"
@@ -555,6 +559,23 @@ class MainActivity : Activity() {
             .show()
     }
 
+    private fun chooseDisplayUnit() {
+        val current = displayUnits.get(displayConnectionKey)
+        val units = arrayOf(getString(R.string.celsius), getString(R.string.fahrenheit))
+        AlertDialog.Builder(this)
+            .setTitle(R.string.choose_display_unit)
+            .setSingleChoiceItems(units, if (current == DisplayUnit.CELSIUS) 0 else 1) { dialog, index ->
+                displayUnits.set(
+                    displayConnectionKey,
+                    if (index == 0) DisplayUnit.CELSIUS else DisplayUnit.FAHRENHEIT,
+                )
+                dialog.dismiss()
+                render()
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
     private fun loadGrillProfile(profile: GrillProfile) {
         when (profile.transport) {
             GrillProfileTransport.WIFI_TCP -> {
@@ -571,6 +592,7 @@ class MainActivity : Activity() {
 
     private fun startTcp(address: ByteArray) {
         stopTransportOnly()
+        displayConnectionKey = DisplayUnitPreferences.connectionKey("tcp", ipInput.text.toString().trim())
         temperatureHistory.clear()
         activeSource = "tcp"
         val session = sessionGate.start()
@@ -748,6 +770,7 @@ class MainActivity : Activity() {
 
     private fun startBle(name: String) {
         stopTransportOnly()
+        displayConnectionKey = DisplayUnitPreferences.connectionKey("ble", name)
         temperatureHistory.clear()
         activeSource = "ble"
         val session = sessionGate.start()
@@ -999,13 +1022,18 @@ class MainActivity : Activity() {
     }
 
     private fun render() {
+        val displayUnit = displayUnits.get(displayConnectionKey)
+        findViewById<Button>(R.id.displayUnitButton).setText(
+            if (displayUnit == DisplayUnit.CELSIUS) R.string.display_unit_celsius
+            else R.string.display_unit_fahrenheit,
+        )
         renderCookTimer()
         val snapshot = store.snapshot(SystemClock.elapsedRealtime())
         renderProbeTargetAlertControl()
         if (snapshot.state == LinkState.LIVE && !snapshot.demo && snapshot.reading != null) {
             if (probeTargetAlertsEnabled) {
                 probeTargetAlertTracker.update(snapshot.reading).forEach {
-                    ProbeTargetNotifications.showReached(this, it)
+                    ProbeTargetNotifications.showReached(this, it, displayUnit)
                 }
             } else {
                 probeTargetAlertTracker.breakContinuity()
@@ -1045,7 +1073,7 @@ class MainActivity : Activity() {
         if (statusText.currentTextColor != statusColor) statusText.setTextColor(statusColor)
         val reading = snapshot.reading
         if (reading == null) {
-            val unavailable = getString(R.string.temperature_unavailable)
+            val unavailable = getString(R.string.temperature_missing, displayUnit.suffix)
             val targetUnavailable = getString(R.string.target_unavailable)
             val unknown = getString(R.string.unknown)
             pitCurrent.setTextIfChanged(unavailable)
@@ -1062,19 +1090,19 @@ class MainActivity : Activity() {
             }
             return
         }
-        pitCurrent.setTextIfChanged(celsius(reading.pit.currentC))
-        pitTarget.setTextIfChanged(getString(R.string.target_value, celsius(reading.pit.targetC)))
-        probe1Current.setTextIfChanged(celsius(reading.probe1.currentC))
-        probe1Target.setTextIfChanged(getString(R.string.target_value, celsius(reading.probe1.targetC)))
-        probe2Current.setTextIfChanged(celsius(reading.probe2.currentC))
-        probe2Target.setTextIfChanged(getString(R.string.target_value, celsius(reading.probe2.targetC)))
+        pitCurrent.setTextIfChanged(displayTemperature(reading.pit.currentC, displayUnit))
+        pitTarget.setTextIfChanged(getString(R.string.target_value, displayTemperature(reading.pit.targetC, displayUnit)))
+        probe1Current.setTextIfChanged(displayTemperature(reading.probe1.currentC, displayUnit))
+        probe1Target.setTextIfChanged(getString(R.string.target_value, displayTemperature(reading.probe1.targetC, displayUnit)))
+        probe2Current.setTextIfChanged(displayTemperature(reading.probe2.currentC, displayUnit))
+        probe2Target.setTextIfChanged(getString(R.string.target_value, displayTemperature(reading.probe2.targetC, displayUnit)))
         val unitLabel = when (reading.nativeUnit) {
             "celsius" -> getString(R.string.celsius)
             "fahrenheit" -> getString(R.string.fahrenheit)
             else -> null
         }
         nativeUnitText.setTextIfChanged(
-            unitLabel?.let { getString(R.string.native_unit_status, it) }
+            unitLabel?.let { getString(R.string.native_unit_status, it, displayUnit.label) }
                 ?: getString(R.string.native_unit_unknown),
         )
         val fan = when (reading.fanMode) {
@@ -1298,9 +1326,15 @@ class MainActivity : Activity() {
         cookTimerText.setTextIfChanged(getString(R.string.timer_remaining, formatted))
     }
 
-    private fun celsius(value: Double?): String = value?.let {
-        getString(R.string.temperature_celsius, String.format(Locale.getDefault(), "%.1f", it))
-    } ?: getString(R.string.temperature_unavailable)
+    private fun displayTemperature(valueC: Double?, unit: DisplayUnit): String {
+        if (valueC == null || !valueC.isFinite()) return getString(R.string.temperature_missing, unit.suffix)
+        val converted = unit.fromCelsius(valueC)
+        return getString(
+            R.string.temperature_value,
+            String.format(Locale.getDefault(), "%.1f", converted),
+            unit.suffix,
+        )
+    }
 
     private fun showDetail(message: String) {
         detailText.setTextIfChanged(message)

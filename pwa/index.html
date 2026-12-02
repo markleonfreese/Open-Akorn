@@ -42,7 +42,7 @@
       </div>
       <div class="pit-reading">
         <strong id="pitCurrent">—</strong>
-        <span>°C</span>
+        <span id="pitUnit">°C</span>
       </div>
       <div class="target-line">Target <strong id="pitTarget">— °C</strong></div>
     </section>
@@ -51,13 +51,13 @@
       <article class="probe-card">
         <h2 class="probe-title">Meat probe 1</h2>
         <strong id="probe1Current" class="probe-reading">—</strong>
-        <span class="unit">°C</span>
+        <span class="unit temperature-unit">°C</span>
         <p class="target-line">Target <strong id="probe1Target">— °C</strong></p>
       </article>
       <article class="probe-card">
         <h2 class="probe-title">Meat probe 2</h2>
         <strong id="probe2Current" class="probe-reading">—</strong>
-        <span class="unit">°C</span>
+        <span class="unit temperature-unit">°C</span>
         <p class="target-line">Target <strong id="probe2Target">— °C</strong></p>
       </article>
     </section>
@@ -77,6 +77,15 @@
         <span class="status-label">Alarm</span>
         <strong id="alarmStatus">Unknown</strong>
       </div>
+    </section>
+
+    <section class="display-unit-panel" aria-labelledby="displayUnitHeading">
+      <label id="displayUnitHeading" for="displayUnitPreference">Display temperatures</label>
+      <select id="displayUnitPreference" name="displayUnitPreference">
+        <option value="celsius">Celsius</option>
+        <option value="fahrenheit">Fahrenheit</option>
+      </select>
+      <p>Saved in this browser on this device. Graphs, session history and Home Assistant use Celsius.</p>
     </section>
 
     <section class="cook-timer" aria-labelledby="cookTimerHeading">
