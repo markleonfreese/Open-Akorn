@@ -68,4 +68,15 @@ class TelemetryStoreTest {
         assertEquals("unknown-transport-error", snapshot.lastErrorCode)
         assertNull(snapshot.reading)
     }
+
+    @Test
+    fun ambiguousLegacyProfileIsRetainedAsSanitizedDiagnosticAndCountsRejectedFrame() {
+        val store = TelemetryStore()
+        store.connecting("tcp")
+        store.reject("ambiguous-status-profile")
+        val snapshot = store.snapshot(0)
+        assertEquals("ambiguous-status-profile", snapshot.lastErrorCode)
+        assertEquals(1, snapshot.rejectedFrameCount)
+        assertNull(snapshot.reading)
+    }
 }

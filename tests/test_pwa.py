@@ -42,7 +42,7 @@ class PwaTests(unittest.TestCase):
         self.assertIn('Graphs, session history and Home Assistant use Celsius', html)
         self.assertIn("localStorage?.getItem(`open-akorn-display-unit-v1:${location.origin}`)", script)
         self.assertIn('valueC * 9 / 5 + 32', script)
-        self.assertIn("'open-akorn-shell-v14'", worker)
+        self.assertIn("'open-akorn-shell-v15'", worker)
         self.assertIn("localStorage?.getItem('open-akorn-chamber-alerts-v1')", script)
         self.assertIn("const summary = ['pit', 'probe1', 'probe2']", script)
 
@@ -85,6 +85,20 @@ class PwaTests(unittest.TestCase):
         self.assertIn('Live chamber notices are locked until physical protocol validation', script)
         self.assertIn('sampleAt - highStartedAt >= config.dwellSeconds * 1000', tracker)
         self.assertIsNone(re.search(r'fetch\([^)]*(command|setTemp|fan|timer)', script, re.IGNORECASE))
+
+    def test_rendered_readout_units_alert_defaults_and_unknown_alarm_are_consistent(self):
+        root = Path(__file__).resolve().parents[1]
+        html = (root / 'pwa' / 'index.html').read_text()
+        script = (root / 'pwa' / 'app.js').read_text()
+        styles = (root / 'pwa' / 'styles.css').read_text()
+        self.assertIn('id="pitTarget">—</strong> <span class="temperature-unit">', html)
+        self.assertIn('id="probe1Target">—</strong> <span class="temperature-unit">', html)
+        self.assertIn('id="probe2Target">—</strong> <span class="temperature-unit">', html)
+        self.assertIn('step="0.1" required></label>', html)
+        self.assertIn('return displayed.toFixed(1);', script)
+        self.assertIn("reading?.alarm === false ? 'Inactive' : 'Unknown'", script)
+        self.assertIn('@media (max-width: 520px)', styles)
+        self.assertIn('flex: 0 0 20px; width: 20px;', styles)
 
     def test_sanitised_diagnostic_export_omits_private_endpoints_and_device_names(self):
         root = Path(__file__).resolve().parents[1]

@@ -270,7 +270,7 @@ class AndroidLayoutContractTests(unittest.TestCase):
     def test_pwa_narrow_header_keeps_install_action_and_brand_on_one_line(self):
         css = (ROOT / 'pwa' / 'styles.css').read_text()
         html = (ROOT / 'pwa' / 'index.html').read_text()
-        narrow = re.search(r'@media\s*\(max-width:\s*370px\)\s*\{(?P<rules>[^}]+(?:\}[^}]+)*)\}', css)
+        narrow = re.search(r'@media\s*\(max-width:\s*520px\)\s*\{(?P<rules>[^}]+(?:\}[^}]+)*)\}', css)
         self.assertIsNotNone(narrow)
         rules = narrow.group('rules')
         brand = re.search(r'<div class="brand">(?P<body>.*?)</div>\s*</div>', html, re.DOTALL)

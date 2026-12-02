@@ -44,9 +44,8 @@ class MonitorTests(unittest.TestCase):
         self.assertIsNone(value['probe2']['target_c'])
         self.assertTrue(value['alarm'])
 
-    def test_demo_default_matches_shared_fixture_and_supports_legacy_frame_size(self):
+    def test_demo_default_matches_shared_fixture_and_does_not_offer_legacy_profile(self):
         self.assertEqual(demo_reading(), decode(FRAME, 20))
-        self.assertIsNone(demo_reading(frame_size=16)['fan_mode'])
 
     def test_demo_rejects_non_protocol_temperature_ranges(self):
         for value in (float('nan'), -18.0, 399.0):
@@ -62,8 +61,19 @@ class MonitorTests(unittest.TestCase):
         self.assertIsNone(v['fan_percent'])
         self.assertIsNone(v['alarm'])
 
-    def test_legacy_does_not_invent_fan_mode(self):
-        self.assertIsNone(decode(FRAME[:16], 16)['fan_mode'])
+    def test_legacy_profile_fails_closed_without_native_unit_semantics(self):
+        with self.assertRaisesRegex(ValueError, 'unresolved native unit'):
+            decode(FRAME[:16], 16)
+        with self.assertRaisesRegex(ValueError, 'unresolved native unit'):
+            list(read_frames(BytesIO(FRAME[:16]), 16))
+
+    def test_legacy_live_profile_is_reported_ambiguous_without_connecting(self):
+        state = Snapshot()
+        with redirect_stdout(StringIO()):
+            receive('192.168.1.2', 16, state, retry_delay=0)
+        snapshot = state.get(now=0)
+        self.assertEqual('ambiguous-status-profile', snapshot['last_error_code'])
+        self.assertIsNone(snapshot['reading'])
 
     def test_wrong_size_and_bad_header(self):
         for frame in (FRAME[:-1], FRAME + b'x', FRAME[:16] + bytes.fromhex('1232') + FRAME[18:]):

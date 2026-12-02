@@ -58,7 +58,7 @@ class TelemetryStore(private val freshnessMillis: Long = 5_000L) {
     @Synchronized
     fun reject(errorCode: String) {
         val safeCode = errorCode.takeIf { it in SAFE_ERROR_CODES } ?: "unknown-transport-error"
-        rejectedFrameCount += if (safeCode in setOf("invalid-status-frame", "truncated-status-frame")) 1 else 0
+        rejectedFrameCount += if (safeCode in setOf("ambiguous-status-profile", "invalid-status-frame", "truncated-status-frame")) 1 else 0
         lastErrorCode = safeCode
         clearReading()
     }
@@ -108,7 +108,7 @@ class TelemetryStore(private val freshnessMillis: Long = 5_000L) {
     private companion object {
         val SAFE_ERROR_CODES = setOf(
             "tcp-unavailable", "tcp-stream-closed", "tcp-status-stale",
-            "ble-unavailable", "ble-status-stale", "invalid-status-frame", "truncated-status-frame",
+            "ble-unavailable", "ble-status-stale", "ambiguous-status-profile", "invalid-status-frame", "truncated-status-frame",
         )
     }
 }

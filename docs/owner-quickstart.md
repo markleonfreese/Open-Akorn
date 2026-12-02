@@ -62,10 +62,10 @@ The debug-signed APK is written to `android/app/build/outputs/apk/debug/app-debu
 Power the cold controller on. Record model and firmware if visible. If already connected to home Wi-Fi, find its address in your own router's connected devices list. Close the original app; only one TCP client is reportedly supported. Do not scan the subnet or change router settings.
 
 ```sh
-python3 monitor.py --ip 192.168.1.50 --frame-size 20
+python3 monitor.py --ip 192.168.1.50
 ```
 
-Replace the example IP with the actual private address. Open the same browser URL. If the monitor cannot connect or values differ from the controller, stop and record what happened. Do not guess alternate frame sizes or issue commands.
+Replace the example IP with the actual private address. Open the same browser URL. The monitor accepts the APK-derived 20-byte profile only; the community 16-byte candidate is rejected while its native unit and status meanings are unknown. If connection fails or values differ from the controller, stop and record what happened. Do not guess alternate frame sizes or issue commands.
 
 ## 4. Bluetooth fallback
 

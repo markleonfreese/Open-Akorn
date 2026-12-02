@@ -23,11 +23,11 @@ BLE_STATUS_UUID = '0000bbb1-0000-1000-8000-00805f9b34fb'
 BLE_STATUS_HEADER = bytes.fromhex('00191400')
 
 
-def demo_reading(*, frame_size=20, pit_c=None, pit_target_c=None, probe1_c=None,
+def demo_reading(*, pit_c=None, pit_target_c=None, probe1_c=None,
                  probe1_target_c=None, probe2_c=None, probe2_target_c=None,
                  disconnected_probes=(), alarm=None):
     """Return a configurable synthetic reading without touching a controller."""
-    reading = decode(FRAME[:frame_size], frame_size)
+    reading = decode(FRAME, 20)
     for name, current, target in (
         ('pit', pit_c, pit_target_c),
         ('probe1', probe1_c, probe1_target_c),
@@ -54,13 +54,20 @@ def demo_reading(*, frame_size=20, pit_c=None, pit_target_c=None, probe1_c=None,
     return reading
 
 
+class AmbiguousStatusProfileError(ValueError):
+    """Candidate bytes cannot be converted safely without verified unit semantics."""
+
+
 def decode(frame, size):
-    if size not in (16, 20) or len(frame) != size:
+    if size == 16:
+        raise AmbiguousStatusProfileError(
+            'legacy 16-byte community profile has unresolved native unit and status semantics'
+        )
+    if size != 20 or len(frame) != size:
         raise ValueError('unexpected frame size')
 
     # The 20-byte Auto-Akorn layout is derived from the supplied 2.0.8 APK
-    # parser. Its packed decimal status word is at bytes 16..17. The older
-    # 16-byte layout remains a separately reported community interpretation.
+    # parser. Its packed decimal status word is at bytes 16..17.
     native_unit = 'fahrenheit'
     controller_state = None
     timer_raw = None
@@ -114,7 +121,11 @@ def decode_ble_status_notification(payload):
 
 
 def read_frames(stream, size):
-    if size not in (16, 20):
+    if size == 16:
+        raise AmbiguousStatusProfileError(
+            'legacy 16-byte community profile has unresolved native unit and status semantics'
+        )
+    if size != 20:
         raise ValueError('unsupported frame size')
     while True:
         frame = b''
@@ -156,7 +167,7 @@ class Snapshot:
             self.state = 'live'
 
     def reject(self, error_code='invalid-status-frame'):
-        if error_code not in ('invalid-status-frame', 'truncated-status-frame', 'tcp-unavailable', 'tcp-stream-closed', 'ble-unavailable', 'ble-status-stale'):
+        if error_code not in ('ambiguous-status-profile', 'invalid-status-frame', 'truncated-status-frame', 'tcp-unavailable', 'tcp-stream-closed', 'ble-unavailable', 'ble-status-stale'):
             error_code = 'unknown-transport-error'
         with self.lock:
             self.rejected_frame_count += error_code in ('invalid-status-frame', 'truncated-status-frame')
@@ -190,6 +201,14 @@ class Snapshot:
 
 
 def receive(ip, size, state, stop_event=None, retry_delay=5, port=3333):
+    if size == 16:
+        state.reject('ambiguous-status-profile')
+        print('Telemetry unavailable: legacy status profile has unresolved units.', flush=True)
+        return
+    if size != 20:
+        state.reject('invalid-status-frame')
+        print('Telemetry unavailable: unsupported status frame size.', flush=True)
+        return
     attempts = 0
     while stop_event is None or not stop_event.is_set():
         if attempts:
@@ -203,6 +222,9 @@ def receive(ip, size, state, stop_event=None, retry_delay=5, port=3333):
         except EOFError as exc:
             state.reject('truncated-status-frame' if 'truncated' in str(exc).lower() else 'tcp-stream-closed')
             print('Telemetry unavailable: TCP status stream closed.', flush=True)
+        except AmbiguousStatusProfileError:
+            state.reject('ambiguous-status-profile')
+            print('Telemetry unavailable: legacy status profile has unresolved units.', flush=True)
         except ValueError:
             state.reject('invalid-status-frame')
             print('Telemetry unavailable: invalid status frame.', flush=True)
@@ -368,7 +390,6 @@ def main():
     modes.add_argument('--demo', action='store_true')
     modes.add_argument('--ip', type=ipaddress.IPv4Address)
     modes.add_argument('--ble-name', help='exact advertised Auto-Akorn name (Akorn-...)')
-    parser.add_argument('--frame-size', type=int, choices=(16, 20), default=20)
     parser.add_argument('--port', type=int, default=8080)
     parser.add_argument('--demo-pit-c', type=float, help='simulated pit reading in Celsius')
     parser.add_argument('--demo-pit-target-c', type=float, help='simulated pit target in Celsius')
@@ -405,8 +426,8 @@ def main():
         parser.error('--demo-disconnect-after must be a finite number zero or greater')
     if args.ip and not any(args.ip in ipaddress.ip_network(n) for n in ('10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16')):
         parser.error('use an explicit private LAN address for your own grill')
-    if args.ble_name and (not args.ble_name.startswith('Akorn-') or args.frame_size != 20):
-        parser.error('BLE status monitoring requires an exact Akorn-* name and 20-byte frames')
+    if args.ble_name and not args.ble_name.startswith('Akorn-'):
+        parser.error('BLE status monitoring requires an exact Akorn-* name')
     mqtt_username = os.environ.get('OPEN_AKORN_MQTT_USERNAME')
     mqtt_password = os.environ.get('OPEN_AKORN_MQTT_PASSWORD')
     if args.mqtt_host and not 1 <= args.mqtt_port <= 65535:
@@ -425,7 +446,6 @@ def main():
     if args.demo:
         try:
             configured_demo = demo_reading(
-                frame_size=args.frame_size,
                 pit_c=args.demo_pit_c,
                 pit_target_c=args.demo_pit_target_c,
                 probe1_c=args.demo_probe1_c,
@@ -491,7 +511,7 @@ def main():
     elif args.ble_name:
         target, worker_args = receive_ble_worker, (args.ble_name, state, worker_stop)
     else:
-        target, worker_args = receive, (str(args.ip), args.frame_size, state, worker_stop)
+        target, worker_args = receive, (str(args.ip), 20, state, worker_stop)
     thread = threading.Thread(target=target, args=worker_args, daemon=True)
     thread.start()
     print(f'Open http://127.0.0.1:{httpd.server_port}', flush=True)

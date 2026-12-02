@@ -25,6 +25,10 @@ data class TelemetryReading(
     val timerRaw: String? = null,
 )
 
+class AmbiguousStatusProfileException : IllegalArgumentException(
+    "Legacy 16-byte community profile has unresolved native-unit semantics",
+)
+
 object AkornProtocol {
     const val STATUS_SERVICE_UUID = "0000aaaa-0000-1000-8000-00805f9b34fb"
     const val STATUS_CHARACTERISTIC_UUID = "0000bbb1-0000-1000-8000-00805f9b34fb"
@@ -50,7 +54,8 @@ object AkornProtocol {
     }
 
     private fun decodeFrame(frame: ByteArray, frameSize: Int): TelemetryReading {
-        require(frameSize == 16 || frameSize == 20) { "Unsupported status frame size" }
+        if (frameSize == 16) throw AmbiguousStatusProfileException()
+        require(frameSize == 20) { "Unsupported status frame size" }
         require(frame.size == frameSize) { "Unexpected status frame length" }
         var nativeUnit = "fahrenheit"
         var controllerState: String? = null
@@ -136,7 +141,7 @@ class FixedFrameReader(private val frameSize: Int) {
     private var buffered = 0
 
     init {
-        require(frameSize == 16 || frameSize == 20) { "Unsupported status frame size" }
+        require(frameSize == 20) { "Unsupported or ambiguous status frame size" }
     }
 
     @Throws(EOFException::class)

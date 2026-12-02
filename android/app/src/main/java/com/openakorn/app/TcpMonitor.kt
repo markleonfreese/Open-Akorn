@@ -20,7 +20,7 @@ class TcpMonitor(
 
     init {
         require(privateIpv4.size == 4) { "An explicit IPv4 address is required" }
-        require(frameSize == 16 || frameSize == 20) { "Unsupported status frame size" }
+        require(frameSize == 20) { "Unsupported or ambiguous status frame size" }
     }
 
     fun run(
@@ -51,6 +51,8 @@ class TcpMonitor(
                 lastFrameAtNanos = System.nanoTime()
                 onReading(AkornProtocol.decodeTcp(frame, frameSize))
             }
+        } catch (_: AmbiguousStatusProfileException) {
+            if (!isStopped(shouldStop)) onUnavailable("ambiguous-status-profile")
         } catch (_: IllegalArgumentException) {
             if (!isStopped(shouldStop)) onUnavailable("invalid-status-frame")
         } catch (_: SocketTimeoutException) {

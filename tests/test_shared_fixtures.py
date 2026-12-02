@@ -20,7 +20,8 @@ class SharedFixtureTests(unittest.TestCase):
             with self.subTest(fixture=fixture['name']):
                 payload = bytes.fromhex(fixture['payload_hex'])
                 if fixture['valid'] != 'true':
-                    with self.assertRaises(ValueError):
+                    message = 'unresolved native unit' if fixture['name'] == 'legacy_16_byte_ambiguous_rejected' else '.*'
+                    with self.assertRaisesRegex(ValueError, message):
                         self.decode_fixture(fixture, payload)
                     continue
 

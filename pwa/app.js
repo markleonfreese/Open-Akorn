@@ -62,16 +62,20 @@ function temperature(value) {
 function displayUnitSuffix() { return preferredDisplayUnit === 'fahrenheit' ? '°F' : '°C'; }
 
 function displayTemperature(valueC) {
-  if (typeof valueC !== 'number' || !Number.isFinite(valueC)) return `— ${displayUnitSuffix()}`;
+  if (typeof valueC !== 'number' || !Number.isFinite(valueC)) return '—';
   const displayed = preferredDisplayUnit === 'fahrenheit' ? valueC * 9 / 5 + 32 : valueC;
-  return `${displayed.toFixed(1)} ${displayUnitSuffix()}`;
+  return displayed.toFixed(1);
+}
+
+function displayTemperatureWithUnit(valueC) {
+  return `${displayTemperature(valueC)} ${displayUnitSuffix()}`;
 }
 
 function sanitisedDiagnostics(payload) {
   const states = ['waiting', 'connecting', 'live', 'stale', 'disconnected', 'unavailable'];
   const sources = ['tcp', 'ble', 'demo', 'none'];
   const nativeUnits = ['celsius', 'fahrenheit'];
-  const errors = ['invalid-status-frame', 'truncated-status-frame', 'tcp-unavailable', 'tcp-stream-closed', 'ble-unavailable', 'ble-status-stale', 'unknown-transport-error'];
+  const errors = ['ambiguous-status-profile', 'invalid-status-frame', 'truncated-status-frame', 'tcp-unavailable', 'tcp-stream-closed', 'ble-unavailable', 'ble-status-stale', 'unknown-transport-error'];
   const count = (value) => Number.isSafeInteger(value) && value >= 0 ? value : 'unknown';
   const lastSeen = typeof payload?.last_seen_at === 'string' && Number.isFinite(Date.parse(payload.last_seen_at))
     ? new Date(payload.last_seen_at).toISOString()
@@ -144,7 +148,7 @@ function notifyProbeTargetReached(event) {
   if (!probeTargetAlertsEnabled || typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
   navigator.serviceWorker.ready
     .then((registration) => registration.showNotification(`Probe ${event.probeNumber} reached target`, {
-      body: `Reported target ${displayTemperature(event.targetC)} reached. Check the food with a separate thermometer; this is not a food-safety alert.`,
+      body: `Reported target ${displayTemperatureWithUnit(event.targetC)} reached. Check the food with a separate thermometer; this is not a food-safety alert.`,
       icon: '/icon-192.png',
       tag: `open-akorn-probe-target-${event.probeNumber}`,
     }))
@@ -208,7 +212,7 @@ function renderChamberAlertConfig() {
 
 function setReading(currentId, targetId, probe) {
   setTextIfChanged(document.querySelector(`#${currentId}`), displayTemperature(probe?.current_c));
-  setTextIfChanged(document.querySelector(`#${targetId}`), `Target ${displayTemperature(probe?.target_c)}`);
+  setTextIfChanged(document.querySelector(`#${targetId}`), displayTemperature(probe?.target_c));
 }
 
 function renderCookTimer(now = Date.now()) {
@@ -406,7 +410,7 @@ function renderStatus(payload) {
 
   const reading = live ? payload.reading : null;
   setTextIfChanged(document.querySelector('#pitCurrent'), displayTemperature(reading?.pit?.current_c));
-  setTextIfChanged(document.querySelector('#pitTarget'), `Target ${displayTemperature(reading?.pit?.target_c)}`);
+  setTextIfChanged(document.querySelector('#pitTarget'), displayTemperature(reading?.pit?.target_c));
   setTextIfChanged(document.querySelector('#pitUnit'), displayUnitSuffix());
   document.querySelectorAll('.temperature-unit').forEach((element) => setTextIfChanged(element, displayUnitSuffix()));
   setReading('probe1Current', 'probe1Target', reading?.probe1);
@@ -417,7 +421,7 @@ function renderStatus(payload) {
       : `${reading.fan_mode} reported`
     : 'Unknown');
   const alarm = document.querySelector('#alarmStatus');
-  setTextIfChanged(alarm, reading ? reading.alarm ? 'Active' : 'Not reported active' : 'Unknown');
+  setTextIfChanged(alarm, reading?.alarm === true ? 'Active' : reading?.alarm === false ? 'Inactive' : 'Unknown');
   alarm.classList.toggle('alarm', Boolean(reading?.alarm));
 }
 

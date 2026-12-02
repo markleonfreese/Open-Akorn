@@ -1,5 +1,13 @@
 # Future temperature-target control requirements
 
+## Controller Celsius actions (not implemented)
+
+Open-Akorn's current Celsius/Fahrenheit control is a display preference only. It does not send a controller unit command. Community reports say the native controller may return to Fahrenheit after an ordinary power cycle; this remains unverified on the owner's exact firmware.
+
+- **Restore controller to Celsius** would be a one-shot, foreground action initiated by the owner after the exact firmware command and readback are verified. Before sending anything, show the currently reported native unit, the relevant physical target values and their Celsius/Fahrenheit equivalents. Require the owner to confirm that equivalent targets will be preserved. Never run while the controller is off, stale, disconnected, in an unknown profile, or reporting malformed telemetry. Read back the unit and targets and show success or failure. Do not retry a failed write automatically.
+- **Keep controller in Celsius** would be a separate opt-in policy, disabled by default and requiring separate action-specific authorization. It must never power on the controller or alter its temperature targets, fan, timer, Wi-Fi or safety settings. Any future policy must be bounded to one unit-setting attempt per confirmed running session, preserve equivalent targets, verify readback, and stop without retry when state or readback is unknown. It must not promise that the controller will retain Celsius through power loss.
+- Both actions require exact model/firmware protocol semantics, supervised cold-grill tests across unit change, reconnect and normal off/on, an independent safety review, and renewed explicit owner authorization before implementation. They are outside the current monitoring-only build.
+
 Status: **requirements only; no target command path is implemented or authorized.** The current app is monitoring-only. The original controller remains responsible for regulation, alarms and every hardware interlock.
 
 ## Scope

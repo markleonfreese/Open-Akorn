@@ -635,7 +635,7 @@ class MainActivity : Activity() {
                     onUnavailable = { errorCode ->
                         handler.post {
                             if (stop.get() || activeSource != "tcp" || !sessionGate.isCurrent(session)) return@post
-                            if (errorCode in setOf("invalid-status-frame", "truncated-status-frame")) store.reject(errorCode)
+                            if (errorCode in setOf("ambiguous-status-profile", "invalid-status-frame", "truncated-status-frame")) store.reject(errorCode)
                             else store.unavailable(errorCode)
                             showDetail(getString(R.string.tcp_connection_lost_retrying, retryInSeconds))
                             render()

@@ -51,9 +51,9 @@ Before subscribing, the monitor requires the expected `0xAAAA` service to contai
 Start with the [owner quick-start guide](docs/owner-quickstart.md) for installation, demo, Wi-Fi/BLE and a private acceptance checklist. See the [Deep Research report and pinned upstream comparison](docs/deep-research-report-2026-11-26.md).
 Follow [the bench procedure](docs/bench.md). For your own already-provisioned device, close the original app, use the known private LAN IP, and run:
 ```sh
-python monitor.py --ip 192.168.1.50 --frame-size 20
+python monitor.py --ip 192.168.1.50
 ```
-Replace the example address with the grill's real address. Do not use a guessed frame size on another model. Stop if readings disagree with the panel. Never port-forward the grill or dashboard.
+Replace the example address with the grill's real address. The live decoder currently accepts only the APK-derived 20-byte profile. The 16-byte community candidate is rejected because its native unit and status meanings are unresolved. Stop if readings disagree with the panel. Never port-forward the grill or dashboard.
 
 The Python TCP and BLE adapters retry the selected read-only connection after a disconnect. Android TCP retries after a missing/stale frame or disconnect; Android BLE reconnect remains a manual action. Reconnects never replay commands because V1 exposes no controller writes. Loopback simulator tests exercise fragmented/coalesced frames and reconnection; this is synthetic transport evidence, not a live-device test.
 

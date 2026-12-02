@@ -2,7 +2,7 @@ name,provenance,transport,frame_size,payload_hex,valid,pit_current_f,pit_target_
 akorn_auto_tcp_apk208,apk-static-2.0.8,tcp,20,006900e110000045006003e81000100010321100,true,105,225,69,96,,,fahrenheit,on,1000,,,
 akorn_auto_ble_apk208,apk-static-2.0.8,ble,20,00191400006900e110000045006003e81000100010321100,true,105,225,69,96,,,fahrenheit,on,1000,,,
 akorn_native_celsius_apk208,apk-static-2.0.8,tcp,20,0064006e10000014002303e81000100011321100,true,212,230,68,95,,,celsius,on,1000,,,
-legacy_16_byte_community,community-report,tcp,16,006900e110000045006003e810001000,true,105,225,69,96,,,fahrenheit,,,,,
+legacy_16_byte_ambiguous_rejected,community-report,tcp,16,006900e110000045006003e810001000,false,,,,,,,,,,,,
 invalid_packed_unit,apk-static-2.0.8,tcp,20,006900e110000045006003e81000100012321100,false,,,,,,,,,,,,
 invalid_ble_header,synthetic-invalid,ble,20,ffffffff006900e110000045006003e81000100010321100,false,,,,,,,,,,,,
 invalid_ble_length,synthetic-invalid,ble,20,00191400006900e110000045006003e810001000103211,false,,,,,,,,,,,,

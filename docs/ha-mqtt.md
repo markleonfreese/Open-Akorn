@@ -8,7 +8,7 @@ Use a trusted broker on your private network. With an already-provisioned grill 
 
 ```sh
 python3 -m pip install -r requirements-ha.txt
-python3 monitor.py --ip 192.168.1.50 --frame-size 20 \
+python3 monitor.py --ip 192.168.1.50 \
   --mqtt-host 192.168.1.20 --mqtt-port 1883 \
   --mqtt-device-id patio-akorn --mqtt-gateway-id kitchen-pi
 ```

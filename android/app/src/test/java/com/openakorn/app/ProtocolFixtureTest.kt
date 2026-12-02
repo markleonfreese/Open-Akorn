@@ -75,5 +75,13 @@ class ProtocolFixtureTest {
         assertEquals(null, value.fanMode)
     }
 
+    @Test
+    fun legacySixteenByteCandidateFailsClosedWhenNativeUnitIsUnknown() {
+        assertThrows(AmbiguousStatusProfileException::class.java) {
+            AkornProtocol.decodeTcp(AkornProtocol.fromHex("006900e110000045006003e810001000"), 16)
+        }
+        assertThrows(IllegalArgumentException::class.java) { FixedFrameReader(16) }
+    }
+
     private fun nullableInt(value: String): Int? = value.ifEmpty { null }?.toInt()
 }

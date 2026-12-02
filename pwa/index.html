@@ -48,7 +48,7 @@
         <strong id="pitCurrent">—</strong>
         <span id="pitUnit">°C</span>
       </div>
-      <div class="target-line">Target <strong id="pitTarget">— °C</strong></div>
+      <div class="target-line">Target <strong id="pitTarget">—</strong> <span class="temperature-unit">°C</span></div>
     </section>
 
     <section class="probe-grid" aria-label="Meat probes">
@@ -56,13 +56,13 @@
         <h2 class="probe-title">Meat probe 1</h2>
         <strong id="probe1Current" class="probe-reading">—</strong>
         <span class="unit temperature-unit">°C</span>
-        <p class="target-line">Target <strong id="probe1Target">— °C</strong></p>
+        <p class="target-line">Target <strong id="probe1Target">—</strong> <span class="temperature-unit">°C</span></p>
       </article>
       <article class="probe-card">
         <h2 class="probe-title">Meat probe 2</h2>
         <strong id="probe2Current" class="probe-reading">—</strong>
         <span class="unit temperature-unit">°C</span>
-        <p class="target-line">Target <strong id="probe2Target">— °C</strong></p>
+        <p class="target-line">Target <strong id="probe2Target">—</strong> <span class="temperature-unit">°C</span></p>
       </article>
     </section>
 
@@ -78,7 +78,7 @@
       <form id="chamberAlertForm">
         <label class="chamber-alert-enable"><input id="chamberAlertEnabled" type="checkbox"> Enable chamber drift notices</label>
         <label>High threshold °C <input id="chamberHighC" type="number" min="0" max="400" step="1" required></label>
-        <label>Low threshold °C <input id="chamberLowC" type="number" min="-17.8" max="399" step="1" required></label>
+        <label>Low threshold °C <input id="chamberLowC" type="number" min="-17.8" max="399" step="0.1" required></label>
         <label>Dwell seconds <input id="chamberDwellSeconds" type="number" min="30" max="3600" step="30" required></label>
         <label>Rearm hysteresis °C <input id="chamberHysteresisC" type="number" min="0" max="50" step="1" required></label>
         <button id="saveChamberAlerts" type="submit">Save alert range</button>

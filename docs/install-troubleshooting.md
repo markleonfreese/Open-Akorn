@@ -61,10 +61,10 @@ On Raspberry Pi OS, follow the Linux steps. The monitor can run on the Pi while 
 
 ## Connect to an already-provisioned grill
 
-First close the discontinued Char-Griller app on other devices and start with the simulator. For a physical grill, continue only with the no-fuel/no-ignition cold procedure in [owner-quickstart.md](owner-quickstart.md) and [bench.md](bench.md). Use the grill's private IPv4 address and a frame size confirmed for that model:
+First close other Char-Griller app clients and start with the simulator. For a physical grill, continue only with the no-fuel/no-ignition cold procedure in [owner-quickstart.md](owner-quickstart.md) and [bench.md](bench.md). The current monitor accepts the APK-derived 20-byte profile only; do not use it with another frame layout:
 
 ```sh
-python3 monitor.py --ip 192.168.1.50 --frame-size 20
+python3 monitor.py --ip 192.168.1.50
 ```
 
 Open the printed `http://127.0.0.1:8080` address on the same computer. Replace the example IP; do not use it literally. The app does not discover IP addresses or provision Wi-Fi. The user selects one connection at a time. Do not port-forward the grill or dashboard, and do not change the monitor to listen on all network interfaces.
@@ -95,10 +95,10 @@ Install the optional client and follow [ha-mqtt.md](ha-mqtt.md). The bridge conn
 | --- | --- |
 | `python3` or `py` is not found | Install Python 3.11+ and open a new terminal. On Windows use the Python launcher `py -3`. |
 | Browser says “Waiting for local gateway” | Start `monitor.py` and open the URL it prints on the same computer. The PWA does not connect to a different computer's loopback address. |
-| Grill is disconnected over TCP | Confirm the private IP in your router, ensure the controller is already on Wi-Fi, close other app clients, use only one connection, and verify the frame size against the owner procedure. |
+| Grill is disconnected over TCP | Confirm the private IP in your router, ensure the controller is already on Wi-Fi, close other app clients, use only one connection, and confirm the controller matches the supported Auto-Kamado 20-byte profile. |
 | BLE scan finds no AKORN | Confirm the grill is powered and nearby, check OS Bluetooth permissions and BlueZ, install Bleak, and use the exact advertised name. Do not bypass device pairing or publish local identifiers. |
 | Values disappear after a disconnect | This is expected stale-data protection. Reconnect explicitly; the dashboard does not keep showing last-known temperatures as live. |
 | MQTT entities are unavailable | Check the chosen broker host/port, credentials and TLS settings. Discovery and measurements require broker connectivity; simulation intentionally publishes no temperatures, and stale/disconnected probes are marked offline. |
 | Android preview will not install or update | Use the current debug APK from [owner-quickstart.md](owner-quickstart.md). Uninstall an older preview first because each CI build uses a different temporary signing key. |
 
-For support, report operating system/version, Open-Akorn commit, selected transport, frame size and sanitized error text. Do not include Wi-Fi passwords, PINs, BLE MACs, private captures or grill IP addresses.
+For support, report operating system/version, Open-Akorn commit, selected transport, the supported 20-byte profile and sanitized error text. A community 16-byte frame is currently rejected as ambiguous rather than assigned a guessed unit. Do not include Wi-Fi passwords, PINs, BLE MACs, private captures or grill IP addresses.
