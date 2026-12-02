@@ -42,6 +42,8 @@ To save a grill on this device, enter its private Wi-Fi IP or Bluetooth advertis
 
 To build the latest PR source locally, install JDK 17+ and Android SDK Platform 36, accept that platform's SDK licence in the SDK Manager, then build and run fixture tests. On this Mac, Gradle cannot start because no Java runtime is available. `ANDROID_HOME` and `ANDROID_SDK_ROOT` are unset and the standard Android SDK path is absent; use hosted PR CI for Android build validation until JDK and SDK are installed.
 
+For repeat installs that preserve app data, build all owner previews with the same owner-managed signing keystore. The Gradle debug build accepts `OPEN_AKORN_DEBUG_STORE_FILE`, `OPEN_AKORN_DEBUG_STORE_PASSWORD`, `OPEN_AKORN_DEBUG_KEY_ALIAS` and `OPEN_AKORN_DEBUG_KEY_PASSWORD` from the environment; provide all four or none. Keep the keystore outside the repository, protect and back it up yourself, and never commit its passwords. When these variables are absent, Gradle and GitHub CI use their normal per-machine/ephemeral debug key. No stable key is configured in this project or GitHub, so a one-time uninstall may be needed to move from the current CI preview to an owner-signed preview; that uninstall removes app-private sessions and preferences. After the owner-signed build is installed, reuse that same keystore for future builds to allow in-place updates. GitHub artifacts will remain ephemeral until an owner deliberately configures protected CI secrets.
+
 ```sh
 cd android
 ./gradlew testDebugUnitTest assembleDebug
