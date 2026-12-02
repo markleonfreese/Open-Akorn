@@ -3,7 +3,7 @@
 ## AU/NZ app coexistence guidance — 2 Dec 2026 AWST
 
 - The owner guide now tells Australian/New Zealand owners to keep the official app for OEM grill target, controller timer and power functions excluded from Open-Akorn. It recommends closing/disconnecting one app before using the other; that one-client constraint remains community-reported, not owner-device verified. It also clarifies that an Australian IP address does not prove vendor service reachability.
-- Rechecked Char-Griller's official regional notice: it says AU/NZ app support continues “for the time being.” No app code or protocol behavior changed. This docs-only update awaits exact-head CI; Android phone and physical grill validation remain outstanding.
+- Rechecked Char-Griller's official regional notice: it says AU/NZ app support continues “for the time being.” No app code or protocol behavior changed. Exact-head CI for docs commit `42f2d931ad121799ee0697259dbaffc28bbeb6e7` passed [run 46846164513](https://github.com/markleonfreese/Open-Akorn/actions/runs/46846164513): Python 3.11/3.13, Android unit tests, lint and APK packaging. Android phone and physical grill validation remain outstanding.
 
 ## Fail-closed legacy profile, PWA viewport review and preview 0.1.2 — 2 Dec 2026 AWST
 
