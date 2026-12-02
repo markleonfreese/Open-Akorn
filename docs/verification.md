@@ -9,6 +9,12 @@
 - Rendered the local loopback simulator in the in-app browser after refreshing its service-worker shell: SIMULATION was explicit, the dashboard showed 40.6°C/107.2°C pit current/target, probe 1 at 20.6°C/35.6°C, probe 2 unavailable, and fan state unknown. This was a browser emulation of synthetic loopback data, not Android or grill acceptance.
 - Evidence remains static APK analysis plus synthetic fixtures, not grill verification. The APK was not run/authenticated; native-unit reporting, controller state, alarm/fan meanings, timer semantics, physical sentinel behavior and reconnection still require the cold owner checklist. Display-unit preferences are local UI only and do not write a unit to the controller.
 
+## Local display-unit preferences — 2 Dec 2026 AWST
+
+- Android dashboard now stores Celsius/Fahrenheit preference per TCP IP or BLE name using a one-way hashed connection key. The PWA stores a local browser preference. Both convert from normalized Celsius for dashboard readings, reported targets and probe crossing notifications; graphs, saved session values, CSV and Home Assistant remain Celsius. The native controller unit is reported separately and selecting a display unit sends no command.
+- Local evidence: Python 77 passed; Node PWA/history 12 passed; JavaScript syntax, Python compileall, Android XML parsing and `git diff --check` passed. Android Gradle could not run locally because this Mac has no Java runtime.
+- Exact code head `0fa8ace7f0ebffbb0f709095ffce4cddba06c848` passed [CI 46823746362](https://github.com/markleonfreese/Open-Akorn/actions/runs/46823746362): Python 3.11/3.13, Android unit tests including conversion/default/key tests, lint and debug APK packaging. Artifact size 2,890,392 bytes, SHA-256 `1cff11cda275ea5eeaf6cd5ba8f85c22b3646b108c5abfec44abd0f3572fd471`; verified copy [`Open-Akorn-debug-0.1.0-0fa8ace.apk`](/Users/markfreese/Downloads/Open-Akorn-debug-0.1.0-0fa8ace.apk), ZIP integrity passed. No Android device or grill has been tested.
+
 ## Legacy app artifact versions — 1 Dec 2026
 
 - Rechecked the [Australian App Store listing](https://apps.apple.com/au/app/char-griller/id1551650169): it currently identifies the iOS app as version 2.0.5 (24 August 2022), iPhone only. The prior bounded inspection concerned a user-supplied Android 2.0.8 APK whose authenticity was not established. These are separate artifacts; the iOS listing cannot establish Android 2.0.8 screens or service behavior.
