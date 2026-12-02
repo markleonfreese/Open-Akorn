@@ -38,8 +38,15 @@ class TcpMonitor(
             connection.soTimeout = readTimeoutMillis
             val input = connection.getInputStream()
             val frameReader = FixedFrameReader(frameSize)
+            var lastFrameAtNanos = System.nanoTime()
             while (!isStopped(shouldStop)) {
-                val frame = frameReader.next(input) ?: continue
+                val frame = frameReader.next(input)
+                if (frame == null) {
+                    val quietMillis = (System.nanoTime() - lastFrameAtNanos) / 1_000_000L
+                    if (quietMillis > FRESHNESS_TIMEOUT_MILLIS) throw SocketTimeoutException("No fresh status frame")
+                    continue
+                }
+                lastFrameAtNanos = System.nanoTime()
                 onReading(AkornProtocol.decodeTcp(frame, frameSize))
             }
         } catch (_: Exception) {
@@ -56,4 +63,8 @@ class TcpMonitor(
     }
 
     private fun isStopped(shouldStop: () -> Boolean): Boolean = stopped.get() || shouldStop()
+
+    private companion object {
+        const val FRESHNESS_TIMEOUT_MILLIS = 5_000L
+    }
 }

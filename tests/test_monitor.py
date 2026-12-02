@@ -3,13 +3,14 @@ import asyncio
 import socket
 import threading
 import time
-from io import BytesIO
+from contextlib import redirect_stdout
+from io import BytesIO, StringIO
 from types import SimpleNamespace
 
 from monitor import (BLE_STATUS_HEADER, BLE_STATUS_SERVICE_UUID, BLE_STATUS_UUID,
                      FRAME, Snapshot,
                      decode, decode_ble_status_notification, demo_reading, read_frames,
-                     receive, receive_ble)
+                     receive, receive_ble, receive_ble_worker)
 
 # Community-documented core example plus synthetic AKORN fan extension.
 FRAME = bytes.fromhex('006900e110000045006003e81000100010321100')
@@ -107,11 +108,16 @@ class MonitorTests(unittest.TestCase):
     def test_stale_and_disconnected_never_live(self):
         state = Snapshot()
         self.assertEqual(state.get()['state'], 'waiting')
+        self.assertEqual(state.get()['sample_sequence'], 0)
         state.publish(decode(FRAME, 20), 100)
         self.assertEqual(state.get(101)['state'], 'live')
-        self.assertEqual(state.get(106)['state'], 'stale')
+        self.assertEqual(state.get(101)['sample_sequence'], 1)
+        state.publish(decode(FRAME, 20), 102)
+        self.assertEqual(state.get(102)['sample_sequence'], 2)
+        self.assertEqual(state.get(108)['state'], 'stale')
+        self.assertEqual(state.get(108)['sample_sequence'], 2)
         state.disconnect()
-        self.assertEqual(state.get(101)['state'], 'disconnected')
+        self.assertEqual(state.get(109)['state'], 'disconnected')
 
 class TransportTests(unittest.TestCase):
     def test_tcp_fragmentation_coalescing_and_reconnect(self):
@@ -178,6 +184,24 @@ class TransportTests(unittest.TestCase):
 
 
 class BleTests(unittest.IsolatedAsyncioTestCase):
+    async def test_ble_worker_retries_named_read_only_session_and_sanitizes_errors(self):
+        state = Snapshot()
+        stop = threading.Event()
+        attempts = []
+        output = StringIO()
+
+        def run_once():
+            attempts.append(1)
+            if len(attempts) == 1:
+                raise OSError('private BLE address AA:BB:CC:DD:EE:FF')
+            stop.set()
+
+        with redirect_stdout(output):
+            receive_ble_worker('Akorn-test-device', state, stop, retry_delay=0, run_once=run_once)
+        self.assertEqual(len(attempts), 2)
+        self.assertNotIn('AA:BB:CC:DD:EE:FF', output.getvalue())
+        self.assertIn('retrying', output.getvalue())
+
     async def test_ble_refuses_status_characteristic_outside_expected_service(self):
         state = Snapshot()
         calls = {}
@@ -281,6 +305,35 @@ class BleTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaisesRegex(OSError, 'notifiable BLE status characteristic'):
             await receive_ble('Akorn-test-device', state, bleak_api=api)
         self.assertNotIn('started', calls)
+        self.assertEqual(state.get()['state'], 'disconnected')
+
+    async def test_ble_silent_status_stream_fails_closed_for_worker_reconnect(self):
+        state = Snapshot()
+        characteristic = SimpleNamespace(uuid=BLE_STATUS_UUID, properties=['notify'])
+        service = SimpleNamespace(get_characteristic=lambda uuid: characteristic)
+        services = SimpleNamespace(get_service=lambda uuid: service)
+
+        class FakeScanner:
+            @staticmethod
+            async def find_device_by_name(name, timeout):
+                return object()
+
+        class FakeClient:
+            def __init__(self, device, disconnected_callback):
+                self.services = services
+
+            async def __aenter__(self):
+                return self
+
+            async def __aexit__(self, *_):
+                return False
+
+            async def start_notify(self, characteristic, callback):
+                return None
+
+        api = SimpleNamespace(BleakScanner=FakeScanner, BleakClient=FakeClient)
+        with self.assertRaisesRegex(OSError, 'notifications became stale'):
+            await receive_ble('Akorn-test-device', state, bleak_api=api, status_timeout=0.001)
         self.assertEqual(state.get()['state'], 'disconnected')
 
     async def test_ble_missing_device_disconnects_without_connecting(self):

@@ -16,6 +16,7 @@ data class StatusEnvelope(
     val demo: Boolean = false,
     val state: LinkState = LinkState.WAITING,
     val ageSeconds: Double? = null,
+    val sampleAtMillis: Long? = null,
     val reading: TelemetryReading? = null,
 )
 
@@ -67,6 +68,7 @@ class TelemetryStore(private val freshnessMillis: Long = 5_000L) {
             demo = demo,
             state = if (stale) LinkState.STALE else state,
             ageSeconds = age,
+            sampleAtMillis = lastSampleAt,
             reading = reading.takeUnless { stale || state != LinkState.LIVE },
         )
     }

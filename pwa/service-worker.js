@@ -1,9 +1,10 @@
-const CACHE_NAME = 'open-akorn-shell-v12';
+const CACHE_NAME = 'open-akorn-shell-v13';
 const APP_SHELL = [
   '/',
   '/session-history.js',
   '/app.js',
   '/probe-target-alerts.js',
+  '/chamber-drift-alerts.js',
   '/styles.css',
   '/manifest.webmanifest',
   '/icon.svg',

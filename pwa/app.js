@@ -5,6 +5,12 @@ const ageText = document.querySelector('#ageText');
 const demoBanner = document.querySelector('#demoBanner');
 const installButton = document.querySelector('#installButton');
 const displayUnitPreference = document.querySelector('#displayUnitPreference');
+const copyDiagnosticsButton = document.querySelector('#copyDiagnostics');
+const diagnosticsStatus = document.querySelector('#diagnosticsStatus');
+const chamberAlertForm = document.querySelector('#chamberAlertForm');
+const chamberAlertStatus = document.querySelector('#chamberAlertStatus');
+const chamberAlertEnabledInput = document.querySelector('#chamberAlertEnabled');
+const chamberAlertTracker = window.OpenAkornChamberDriftAlerts.createTracker();
 const cookTimerForm = document.querySelector('#cookTimerForm');
 const cookTimerMinutes = document.querySelector('#cookTimerMinutes');
 const cookTimerStatus = document.querySelector('#cookTimerStatus');
@@ -34,9 +40,15 @@ let lastGraphSampleAt = 0;
 let selectedSessionId = null;
 let latestStatusPayload = null;
 let preferredDisplayUnit = 'celsius';
+let chamberAlertConfig = { ...window.OpenAkornChamberDriftAlerts.DEFAULTS, enabled: false };
+let lastChamberSampleSequence = null;
 try {
-  if (['celsius', 'fahrenheit'].includes(sessionStorage?.getItem('open-akorn-display-unit-v1'))) {
-    preferredDisplayUnit = sessionStorage.getItem('open-akorn-display-unit-v1');
+  const saved = JSON.parse(localStorage?.getItem('open-akorn-chamber-alerts-v1') || 'null');
+  if (window.OpenAkornChamberDriftAlerts.validConfig(saved)) chamberAlertConfig = { ...saved, enabled: saved.enabled === true };
+} catch (_error) {}
+try {
+  if (['celsius', 'fahrenheit'].includes(localStorage?.getItem(`open-akorn-display-unit-v1:${location.origin}`))) {
+    preferredDisplayUnit = localStorage.getItem(`open-akorn-display-unit-v1:${location.origin}`);
   }
 } catch (_error) {}
 
@@ -50,6 +62,23 @@ function displayTemperature(valueC) {
   if (typeof valueC !== 'number' || !Number.isFinite(valueC)) return `— ${displayUnitSuffix()}`;
   const displayed = preferredDisplayUnit === 'fahrenheit' ? valueC * 9 / 5 + 32 : valueC;
   return `${displayed.toFixed(1)} ${displayUnitSuffix()}`;
+}
+
+function sanitisedDiagnostics(payload) {
+  const states = ['waiting', 'connecting', 'live', 'stale', 'disconnected', 'unavailable'];
+  const sources = ['tcp', 'ble', 'demo', 'none'];
+  const nativeUnits = ['celsius', 'fahrenheit'];
+  return [
+    'Open-Akorn connection diagnostics',
+    'Schema: 2',
+    `Connection: ${sources.includes(payload?.source) ? payload.source : 'unknown'}`,
+    `Status: ${states.includes(payload?.state) ? payload.state : 'unknown'}`,
+    `Reading age: ${Number.isFinite(payload?.age_seconds) ? `${payload.age_seconds.toFixed(1)} s` : 'unknown'}`,
+    `Controller unit: ${nativeUnits.includes(payload?.reading?.native_unit) ? payload.reading.native_unit : 'unknown'}`,
+    `Mode: ${payload?.demo === true ? 'simulation' : 'read-only monitor'}`,
+    'Transport: local TCP/BLE status only; writes disabled',
+    'Sanitisation: grill addresses and Bluetooth names are excluded',
+  ].join('\n');
 }
 
 function setTextIfChanged(element, value) {
@@ -113,6 +142,46 @@ function updateProbeTargetAlerts(payload) {
     return;
   }
   probeTargetAlertTracker.update(payload.reading).forEach(notifyProbeTargetReached);
+}
+
+function notifyChamberDrift(event) {
+  if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
+  navigator.serviceWorker.ready.then((registration) => registration.showNotification(
+    event.direction === 'high' ? 'Chamber above your range' : 'Chamber below your range',
+    {
+      body: `The fresh chamber reading remained beyond ${event.thresholdC.toFixed(1)} °C for ${chamberAlertConfig.dwellSeconds} seconds. This is a convenience notice, not a safety alarm.`,
+      icon: '/icon-192.png',
+      tag: `open-akorn-chamber-${event.direction}`,
+    },
+  )).catch(() => {});
+}
+
+function updateChamberDriftAlerts(payload) {
+  const live = chamberAlertConfig.enabled && payload?.state === 'live' && payload?.demo !== true &&
+    document.visibilityState === 'visible' && ['tcp', 'ble'].includes(payload?.source) &&
+    Number.isFinite(payload?.age_seconds) && payload.age_seconds <= 5 && payload?.reading;
+  const sampleAt = Number.isSafeInteger(payload?.sample_sequence) ? Date.now() : NaN;
+  const currentC = payload?.reading?.pit?.current_c;
+  if (!live || typeof Notification === 'undefined' || Notification.permission !== 'granted') {
+    lastChamberSampleSequence = null;
+    chamberAlertTracker.breakContinuity();
+    return;
+  }
+  if (payload.sample_sequence === lastChamberSampleSequence) return;
+  lastChamberSampleSequence = payload.sample_sequence;
+  chamberAlertTracker.update({ currentC, sampleAt, now: Date.now(), config: chamberAlertConfig, live: true })
+    .forEach(notifyChamberDrift);
+}
+
+function renderChamberAlertConfig() {
+  document.querySelector('#chamberHighC').value = String(chamberAlertConfig.highC);
+  document.querySelector('#chamberLowC').value = String(chamberAlertConfig.lowC);
+  document.querySelector('#chamberDwellSeconds').value = String(chamberAlertConfig.dwellSeconds);
+  document.querySelector('#chamberHysteresisC').value = String(chamberAlertConfig.hysteresisC);
+  chamberAlertEnabledInput.checked = chamberAlertConfig.enabled;
+  chamberAlertStatus.textContent = chamberAlertConfig.enabled
+    ? 'Enabled while this page is open, visible and receiving fresh real readings.'
+    : 'Alerts are off.';
 }
 
 function setReading(currentId, targetId, probe) {
@@ -340,12 +409,14 @@ async function poll() {
     if (payload.schema_version !== 2) throw new Error('unsupported status schema');
     renderStatus(payload);
     updateProbeTargetAlerts(payload);
+    updateChamberDriftAlerts(payload);
     recordTemperatureSample(payload);
     if (cookSessions.record(payload)) renderCookSessions();
   } catch (_error) {
     const payload = { schema_version: 2, state: 'unavailable', reading: null, demo: false, source: graphSource || 'unknown' };
     renderStatus(payload);
     updateProbeTargetAlerts(payload);
+    updateChamberDriftAlerts(payload);
     recordTemperatureSample(payload);
     if (cookSessions.record(payload)) renderCookSessions();
   } finally {
@@ -433,8 +504,54 @@ renderTimerNotificationControl();
 displayUnitPreference.value = preferredDisplayUnit;
 displayUnitPreference.addEventListener('change', () => {
   preferredDisplayUnit = displayUnitPreference.value === 'fahrenheit' ? 'fahrenheit' : 'celsius';
-  try { sessionStorage?.setItem('open-akorn-display-unit-v1', preferredDisplayUnit); } catch (_error) {}
+  try { localStorage?.setItem(`open-akorn-display-unit-v1:${location.origin}`, preferredDisplayUnit); } catch (_error) {}
   renderStatus(latestStatusPayload);
+});
+renderChamberAlertConfig();
+copyDiagnosticsButton.addEventListener('click', async () => {
+  try {
+    await navigator.clipboard.writeText(sanitisedDiagnostics(latestStatusPayload));
+    diagnosticsStatus.textContent = 'Sanitised diagnostics copied.';
+  } catch (_error) {
+    diagnosticsStatus.textContent = 'Clipboard unavailable. Use a secure local origin to copy diagnostics.';
+  }
+});
+chamberAlertForm.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const candidate = {
+    highC: Number(document.querySelector('#chamberHighC').value),
+    lowC: Number(document.querySelector('#chamberLowC').value),
+    dwellSeconds: Number(document.querySelector('#chamberDwellSeconds').value),
+    hysteresisC: Number(document.querySelector('#chamberHysteresisC').value),
+  };
+  if (!window.OpenAkornChamberDriftAlerts.validConfig(candidate)) {
+    chamberAlertStatus.textContent = 'Choose valid thresholds with at least 1 °C between them and hysteresis that leaves a rearm band.';
+    return;
+  }
+  candidate.enabled = chamberAlertEnabledInput.checked;
+  if (candidate.enabled && typeof Notification !== 'undefined' && Notification.permission === 'default') {
+    try { await Notification.requestPermission(); } catch (_error) {}
+  }
+  chamberAlertConfig = candidate;
+  chamberAlertTracker.reset();
+  try { localStorage?.setItem('open-akorn-chamber-alerts-v1', JSON.stringify(chamberAlertConfig)); } catch (_error) {}
+  renderChamberAlertConfig();
+  if (chamberAlertConfig.enabled && (typeof Notification === 'undefined' || Notification.permission !== 'granted')) {
+    chamberAlertStatus.textContent = 'Saved, but browser notifications are unavailable or blocked.';
+  }
+});
+document.querySelector('#testChamberAlert').addEventListener('click', async () => {
+  if (typeof Notification === 'undefined') { chamberAlertStatus.textContent = 'Notifications are unavailable in this browser.'; return; }
+  try {
+    if (Notification.permission === 'default') await Notification.requestPermission();
+    if (Notification.permission !== 'granted') { chamberAlertStatus.textContent = 'Allow notifications in browser settings, then try again.'; return; }
+    const registration = await navigator.serviceWorker.ready;
+    await registration.showNotification('Open-Akorn test notification', {
+      body: 'TEST ONLY — notification delivery works in this browser. No grill condition was detected.',
+      icon: '/icon-192.png', tag: 'open-akorn-test-notification',
+    });
+    chamberAlertStatus.textContent = 'Test notification sent by this browser.';
+  } catch (_error) { chamberAlertStatus.textContent = 'Test notification could not be sent.'; }
 });
 try { probeTargetAlertsEnabled = sessionStorage?.getItem('open-akorn-probe-target-alerts-v1') === 'true' && typeof Notification !== 'undefined' && Notification.permission === 'granted'; } catch (_error) {}
 renderProbeTargetAlertControl();

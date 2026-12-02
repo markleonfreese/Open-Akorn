@@ -40,13 +40,14 @@ class PwaTests(unittest.TestCase):
         self.assertIn('id="displayUnitPreference"', html)
         self.assertIn('Saved in this browser on this device', html)
         self.assertIn('Graphs, session history and Home Assistant use Celsius', html)
-        self.assertIn("open-akorn-display-unit-v1", script)
+        self.assertIn("localStorage?.getItem(`open-akorn-display-unit-v1:${location.origin}`)", script)
         self.assertIn('valueC * 9 / 5 + 32', script)
-        self.assertIn("'open-akorn-shell-v12'", worker)
+        self.assertIn("'open-akorn-shell-v13'", worker)
+        self.assertIn("localStorage?.getItem('open-akorn-chamber-alerts-v1')", script)
         self.assertIn("const summary = ['pit', 'probe1', 'probe2']", script)
 
     def test_app_shell_assets_are_served_but_status_is_not_cached(self):
-        for path in ('/', '/app.js', '/session-history.js', '/probe-target-alerts.js', '/styles.css', '/service-worker.js',
+        for path in ('/', '/app.js', '/session-history.js', '/probe-target-alerts.js', '/chamber-drift-alerts.js', '/styles.css', '/service-worker.js',
                      '/icon.svg', '/icon-192.png', '/icon-512.png'):
             with self.subTest(path=path), urlopen(self.base + path, timeout=3) as response:
                 self.assertEqual(response.status, 200)
@@ -61,6 +62,32 @@ class PwaTests(unittest.TestCase):
         self.assertEqual(payload['source'], 'tcp')
         self.assertFalse(payload['demo'])
         self.assertIsNone(payload['reading'])
+        self.assertEqual(payload['sample_sequence'], 0)
+
+    def test_chamber_alert_controls_require_real_fresh_samples_and_are_non_controlling(self):
+        root = Path(__file__).resolve().parents[1]
+        html = (root / 'pwa' / 'index.html').read_text()
+        script = (root / 'pwa' / 'app.js').read_text()
+        tracker = (root / 'pwa' / 'chamber-drift-alerts.js').read_text()
+        for field in ('chamberAlertForm', 'chamberHighC', 'chamberLowC', 'chamberDwellSeconds', 'chamberHysteresisC', 'testChamberAlert'):
+            self.assertIn(f'id="{field}"', html)
+        self.assertIn("payload?.demo !== true", script)
+        self.assertIn("payload?.state === 'live'", script)
+        self.assertIn("payload.age_seconds <= 5", script)
+        self.assertIn("['tcp', 'ble'].includes(payload?.source)", script)
+        self.assertIn("localStorage?.getItem('open-akorn-chamber-alerts-v1')", script)
+        self.assertIn('sampleAt - highStartedAt >= config.dwellSeconds * 1000', tracker)
+        self.assertIsNone(re.search(r'fetch\([^)]*(command|setTemp|fan|timer)', script, re.IGNORECASE))
+
+    def test_sanitised_diagnostic_export_omits_private_endpoints_and_device_names(self):
+        root = Path(__file__).resolve().parents[1]
+        html = (root / 'pwa' / 'index.html').read_text()
+        script = (root / 'pwa' / 'app.js').read_text()
+        self.assertIn('id="copyDiagnostics"', html)
+        self.assertIn('navigator.clipboard.writeText(sanitisedDiagnostics(latestStatusPayload))', script)
+        self.assertIn('grill addresses and Bluetooth names are excluded', script)
+        self.assertIn('Connection: ${sources.includes(payload?.source)', script)
+        self.assertNotRegex(script, r'\b(?:ipInput|bleNameInput|BluetoothDevice\.address)\b.*diagnostic')
 
     def test_live_region_excludes_connection_age_that_changes_each_poll(self):
         html = (Path(__file__).resolve().parents[1] / 'pwa' / 'index.html').read_text()

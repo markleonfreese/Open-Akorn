@@ -35,7 +35,9 @@ The PWA runs on loopback and is available only on the computer running the gatew
 
 The dashboard also has a local cook timer, a bounded current-session temperature graph, local cook-session history and Android saved grill profiles. Both apps retain up to 8 sessions with at most 720 samples per session, recorded about once per minute; simulation data is excluded and history can be cleared in the UI. Android stores history in app-private preferences; the PWA stores it in browser local storage on that device. Neither stores a grill address or name in session history. Profiles store a name plus the selected private IPv4 address or advertised Bluetooth name on that device only; loading a profile never connects automatically, and connecting closes the current session first. The PWA follows one loopback gateway target. Timers and graphs do not send grill commands. Android can request permission for an inexact device-local timer notification; Android may delay it, and reboot or force-stop can cancel it. The PWA can request browser notification permission, but its page timer can be delayed or missed when the page is suspended or closed. Neither alert is a safety alarm. Open-Akorn does not change pit/probe targets; target changes remain behind the physical acceptance and separate authorization gate.
 
-Dashboard readings, reported targets and crossing alerts can display Celsius or Fahrenheit. Android remembers this choice per connection; the PWA saves it in the current browser. Graphs, archived history, CSV and Home Assistant remain Celsius. This is a display preference only and never changes the controller.
+Dashboard readings, reported targets and alerts can display Celsius or Fahrenheit. Android remembers this choice per saved connection using a one-way local key; the PWA persists it per local gateway origin on that browser. Graphs, archived history, CSV and Home Assistant remain Celsius. The controller's currently reported native unit stays visible, so a return to Fahrenheit is apparent even when the dashboard is set to Celsius. This is a display preference only and never changes the controller. Optional chamber high/low notices require a fresh live connection, dwell and hysteresis; they run only while the app/page is open and are not safety alarms.
+
+Use **Share connection diagnostics** on Android or **Copy sanitised diagnostics** in the PWA to share only the Android app version or PWA schema, transport, freshness and reported unit. Grill IP addresses, Bluetooth names and raw telemetry are excluded.
 
 ## Optional BLE status monitor
 The separately sourced BLE path needs the optional [Bleak](https://bleak.readthedocs.io/) package. On the same computer, install it with `python -m pip install bleak`, then select the exact advertised name observed on your own already-provisioned controller:
@@ -53,7 +55,7 @@ python monitor.py --ip 192.168.1.50 --frame-size 20
 ```
 Replace the example address with the grill's real address. Do not use a guessed frame size on another model. Stop if readings disagree with the panel. Never port-forward the grill or dashboard.
 
-The local TCP adapter retries after a disconnect. Its loopback simulator test exercises fragmented frames, coalesced frames and a reconnect; this is synthetic transport evidence, not a live-device test.
+The Python TCP and BLE adapters retry the selected read-only connection after a disconnect. Android TCP retries after a missing/stale frame or disconnect; Android BLE reconnect remains a manual action. Reconnects never replay commands because V1 exposes no controller writes. Loopback simulator tests exercise fragmented/coalesced frames and reconnection; this is synthetic transport evidence, not a live-device test.
 
 ```sh
 python3 -m unittest discover -s tests -v

@@ -1,5 +1,9 @@
 <resources>
     <string name="app_name">Open-Akorn</string>
+    <string name="export_diagnostics">Share connection diagnostics</string>
+    <string name="diagnostics_chooser">Share sanitised diagnostics</string>
+    <string name="diagnostics_subject">Open-Akorn connection diagnostics</string>
+    <string name="tcp_connection_lost_retrying">TCP status stopped. Retrying the read-only connection in %1$d seconds…</string>
     <string name="safety_note">Monitoring only. The factory controller remains responsible for temperature and safety.</string>
 
     <string name="not_connected">Not connected</string>
@@ -62,6 +66,27 @@
     <string name="probe_target_notification_permission_denied">Notifications are blocked. Check Android notification settings to enable probe target alerts.</string>
     <string name="probe_target_notification_title">Probe %1$d reached target</string>
     <string name="probe_target_notification_body">Reported target %1$.1f %2$s reached. Check the food with a separate thermometer; this is not a food-safety alert.</string>
+    <string name="chamber_alert_title">Chamber drift alerts</string>
+    <string name="chamber_alert_help">Optional local notice after the chamber stays beyond your range. Fresh real readings only. Not a safety alarm and does not control the grill.</string>
+    <string name="configure_chamber_alerts">Configure high/low range</string>
+    <string name="test_chamber_notification">Send test notification</string>
+    <string name="chamber_alert_dialog_title">Chamber drift range (°C)</string>
+    <string name="chamber_high_c">High threshold °C</string>
+    <string name="chamber_low_c">Low threshold °C</string>
+    <string name="chamber_dwell_seconds">Dwell seconds (30–3600)</string>
+    <string name="chamber_hysteresis_c">Rearm hysteresis °C</string>
+    <string name="chamber_alert_enabled">Chamber drift alerts enabled</string>
+    <string name="chamber_alert_disabled">Chamber drift alerts off</string>
+    <string name="chamber_alert_invalid">Use valid thresholds at least 1 °C apart, 30–3600 seconds dwell and a valid rearm band.</string>
+    <string name="chamber_permission_pending">Allow notifications, then save the chamber alert range again.</string>
+    <string name="chamber_test_permission_pending">Allow notifications to send the test notice.</string>
+    <string name="chamber_high_title">Chamber above your range</string>
+    <string name="chamber_low_title">Chamber below your range</string>
+    <string name="chamber_drift_body">Fresh chamber readings remained beyond %1$s %2$s for the configured dwell. Convenience notice only; not a safety alarm.</string>
+    <string name="chamber_test_title">Open-Akorn test notification</string>
+    <string name="chamber_test_body">TEST ONLY — notification delivery works. No grill condition was detected.</string>
+    <string name="chamber_alert_channel">Chamber drift notices</string>
+    <string name="chamber_alert_channel_description">Optional local high/low chamber notices and a clearly labeled test notification.</string>
     <string name="probe_target_notification_channel">Probe target alerts</string>
     <string name="probe_target_notification_channel_description">Local alerts when fresh connected probe readings cross controller-reported targets. Not food-safety guidance.</string>
     <string name="temperature_graph">Temperature graph</string>

@@ -48,6 +48,7 @@ class MainActivity : Activity() {
     private val store = TelemetryStore()
     private val sessionGate = TransportSessionGate()
     private val probeTargetAlertTracker = ProbeTargetAlertTracker()
+    private val chamberDriftAlertTracker = ChamberDriftAlertTracker()
     private val localPreferences by lazy { getSharedPreferences("open_akorn_local", MODE_PRIVATE) }
     private val grillProfiles by lazy {
         LocalGrillProfiles(localPreferences)
@@ -84,6 +85,10 @@ class MainActivity : Activity() {
     private var timerNotificationScheduled = false
     private var probeTargetAlertsEnabled = false
     private var requestProbeTargetAlertsAfterPermission = false
+    private var requestChamberAlertsAfterPermission = false
+    private var requestChamberTestAfterPermission = false
+    private var chamberAlertsEnabled = false
+    private var chamberAlertConfig = ChamberAlertConfig()
     private lateinit var probeTargetAlertsButton: Button
     private lateinit var ipInput: EditText
     private lateinit var bleNameInput: EditText
@@ -238,9 +243,14 @@ class MainActivity : Activity() {
         bindViews()
         probeTargetAlertsEnabled = localPreferences.getBoolean("probe_target_alerts_v1", false)
         probeTargetAlertsButton.setOnClickListener { toggleProbeTargetAlerts() }
+        chamberAlertsEnabled = localPreferences.getBoolean("chamber_alerts_enabled_v1", false)
+        chamberAlertConfig = loadChamberAlertConfig()
+        findViewById<Button>(R.id.chamberAlertsButton).setOnClickListener { promptChamberAlertConfig() }
+        findViewById<Button>(R.id.testChamberAlertButton).setOnClickListener { sendChamberAlertTest() }
         findViewById<Button>(R.id.demoButton).setOnClickListener { startDemo() }
         findViewById<Button>(R.id.demoSettingsButton).setOnClickListener { promptDemoScenario() }
         findViewById<Button>(R.id.disconnectButton).setOnClickListener { stopCurrentTransport("Disconnected.") }
+        findViewById<Button>(R.id.exportDiagnosticsButton).setOnClickListener { shareSanitisedDiagnostics() }
         findViewById<Button>(R.id.tcpButton).setOnClickListener { startTcpFromInput() }
         findViewById<Button>(R.id.bleButton).setOnClickListener { startBleFromInput() }
         findViewById<Button>(R.id.bleDiscoverButton).setOnClickListener { requestBleDiscovery() }
@@ -604,26 +614,43 @@ class MainActivity : Activity() {
         showDetail("Connecting to the selected private address on TCP 3333…")
         render()
         Thread({
-            monitor.run(
-                shouldStop = { stop.get() },
-                onReading = { reading ->
-                    handler.post {
-                        if (!stop.get() && activeSource == "tcp" && sessionGate.isCurrent(session)) {
-                            store.publish(reading, "tcp", demo = false, nowMillis = SystemClock.elapsedRealtime())
-                            showDetail("Read-only TCP status • frame 20 bytes • local connection")
+            var retryDelaySeconds = 2L
+            while (!stop.get()) {
+                val retryInSeconds = retryDelaySeconds
+                monitor.run(
+                    shouldStop = { stop.get() },
+                    onReading = { reading ->
+                        handler.post {
+                            if (!stop.get() && activeSource == "tcp" && sessionGate.isCurrent(session)) {
+                                store.publish(reading, "tcp", demo = false, nowMillis = SystemClock.elapsedRealtime())
+                                showDetail("Read-only TCP status • frame 20 bytes • local connection")
+                                render()
+                            }
+                        }
+                    },
+                    onUnavailable = {
+                        handler.post {
+                            if (stop.get() || activeSource != "tcp" || !sessionGate.isCurrent(session)) return@post
+                            store.disconnect("tcp", demo = false)
+                            showDetail(getString(R.string.tcp_connection_lost_retrying, retryInSeconds))
                             render()
                         }
-                    }
-                },
-                onUnavailable = {
-                    handler.post {
-                        if (stop.get() || activeSource != "tcp" || !sessionGate.isCurrent(session)) return@post
-                        store.disconnect("tcp", demo = false)
-                        showDetail("TCP is unavailable or the status frame was invalid. Check the cold-grill guide, then tap Connect to retry.")
+                    },
+                )
+                if (stop.get()) break
+                handler.post {
+                    if (!stop.get() && activeSource == "tcp" && sessionGate.isCurrent(session)) {
+                        store.connecting("tcp")
                         render()
                     }
                 }
-            )
+                try {
+                    Thread.sleep(retryInSeconds * 1_000L)
+                } catch (_: InterruptedException) {
+                    break
+                }
+                retryDelaySeconds = (retryDelaySeconds * 2).coerceAtMost(30L)
+            }
             if (tcpMonitor === monitor) tcpMonitor = null
         }, "open-akorn-tcp").apply {
             isDaemon = true
@@ -994,6 +1021,16 @@ class MainActivity : Activity() {
                 if (granted) setProbeTargetAlertsEnabled(true)
                 else Toast.makeText(this, R.string.probe_target_notification_permission_denied, Toast.LENGTH_LONG).show()
             }
+            if (requestChamberAlertsAfterPermission) {
+                requestChamberAlertsAfterPermission = false
+                if (granted) setChamberAlertsEnabled(true)
+                else Toast.makeText(this, R.string.probe_target_notification_permission_denied, Toast.LENGTH_LONG).show()
+            }
+            if (requestChamberTestAfterPermission) {
+                requestChamberTestAfterPermission = false
+                if (granted) ChamberDriftNotifications.showTest(this)
+                else Toast.makeText(this, R.string.chamber_test_permission_pending, Toast.LENGTH_LONG).show()
+            }
             val now = SystemClock.elapsedRealtime()
             val remaining = cookTimer.remainingMillis(now)
             if (granted && remaining != null && remaining > 0L) {
@@ -1040,6 +1077,19 @@ class MainActivity : Activity() {
             }
         } else {
             probeTargetAlertTracker.breakContinuity()
+        }
+        if (chamberAlertsEnabled && ChamberDriftNotifications.canPost(this) &&
+            snapshot.state == LinkState.LIVE && !snapshot.demo && snapshot.reading != null &&
+            snapshot.source in setOf("tcp", "ble")
+        ) {
+            chamberDriftAlertTracker.update(
+                currentC = snapshot.reading.pit.currentC,
+                sampleAtMillis = snapshot.sampleAtMillis,
+                nowMillis = SystemClock.elapsedRealtime(),
+                config = chamberAlertConfig,
+            ).forEach { ChamberDriftNotifications.show(this, it, displayUnit) }
+        } else {
+            chamberDriftAlertTracker.breakContinuity()
         }
         val now = SystemClock.elapsedRealtime()
         if (snapshot.state == LinkState.LIVE) temperatureHistory.record(snapshot.reading, now)
@@ -1270,6 +1320,139 @@ class MainActivity : Activity() {
             return
         }
         showDetail(getString(R.string.probe_target_notification_permission_denied))
+    }
+
+    private fun loadChamberAlertConfig(): ChamberAlertConfig {
+        val saved = ChamberAlertConfig(
+            highC = localPreferences.getFloat("chamber_high_c_v1", 300f).toDouble(),
+            lowC = localPreferences.getFloat("chamber_low_c_v1", 60f).toDouble(),
+            dwellSeconds = localPreferences.getInt("chamber_dwell_seconds_v1", 120),
+            hysteresisC = localPreferences.getFloat("chamber_hysteresis_c_v1", 5f).toDouble(),
+        )
+        return saved.takeIf { it.isValid() } ?: ChamberAlertConfig()
+    }
+
+    private fun promptChamberAlertConfig() {
+        val config = chamberAlertConfig
+        fun decimalInput(value: Double, hint: Int) = EditText(this).apply {
+            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL or InputType.TYPE_NUMBER_FLAG_SIGNED
+            setText(value.toString())
+            this.hint = getString(hint)
+            setSelectAllOnFocus(true)
+        }
+        val high = decimalInput(config.highC, R.string.chamber_high_c)
+        val low = decimalInput(config.lowC, R.string.chamber_low_c)
+        val dwell = EditText(this).apply {
+            inputType = InputType.TYPE_CLASS_NUMBER
+            setText(config.dwellSeconds.toString())
+            hint = getString(R.string.chamber_dwell_seconds)
+            setSelectAllOnFocus(true)
+        }
+        val hysteresis = decimalInput(config.hysteresisC, R.string.chamber_hysteresis_c)
+        val enabled = CheckBox(this).apply {
+            text = getString(R.string.chamber_alert_enabled)
+            isChecked = chamberAlertsEnabled
+        }
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            val padding = (20 * resources.displayMetrics.density).toInt()
+            setPadding(padding, 0, padding, 0)
+            addView(high)
+            addView(low)
+            addView(dwell)
+            addView(hysteresis)
+            addView(enabled)
+        }
+        AlertDialog.Builder(this)
+            .setTitle(R.string.chamber_alert_dialog_title)
+            .setView(ScrollView(this).apply { addView(content) })
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(android.R.string.ok) { _, _ ->
+                val candidate = ChamberAlertConfig(
+                    highC = high.text.toString().toDoubleOrNull() ?: Double.NaN,
+                    lowC = low.text.toString().toDoubleOrNull() ?: Double.NaN,
+                    dwellSeconds = dwell.text.toString().toIntOrNull() ?: -1,
+                    hysteresisC = hysteresis.text.toString().toDoubleOrNull() ?: Double.NaN,
+                )
+                if (!candidate.isValid()) {
+                    Toast.makeText(this, R.string.chamber_alert_invalid, Toast.LENGTH_LONG).show()
+                    return@setPositiveButton
+                }
+                chamberAlertConfig = candidate
+                localPreferences.edit()
+                    .putFloat("chamber_high_c_v1", candidate.highC.toFloat())
+                    .putFloat("chamber_low_c_v1", candidate.lowC.toFloat())
+                    .putInt("chamber_dwell_seconds_v1", candidate.dwellSeconds)
+                    .putFloat("chamber_hysteresis_c_v1", candidate.hysteresisC.toFloat())
+                    .apply()
+                chamberDriftAlertTracker.reset()
+                if (!enabled.isChecked) {
+                    setChamberAlertsEnabled(false)
+                } else if (ChamberDriftNotifications.canPost(this)) {
+                    setChamberAlertsEnabled(true)
+                } else if (Build.VERSION.SDK_INT >= 33 &&
+                    checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+                ) {
+                    requestChamberAlertsAfterPermission = true
+                    showDetail(getString(R.string.chamber_permission_pending))
+                    requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), NOTIFICATION_PERMISSION_REQUEST)
+                } else {
+                    setChamberAlertsEnabled(false)
+                    showDetail(getString(R.string.probe_target_notification_permission_denied))
+                }
+            }
+            .show()
+    }
+
+    private fun setChamberAlertsEnabled(enabled: Boolean) {
+        chamberAlertsEnabled = enabled
+        localPreferences.edit().putBoolean("chamber_alerts_enabled_v1", enabled).apply()
+        chamberDriftAlertTracker.reset()
+        showDetail(getString(if (enabled) R.string.chamber_alert_enabled else R.string.chamber_alert_disabled))
+    }
+
+    private fun sendChamberAlertTest() {
+        if (ChamberDriftNotifications.canPost(this)) {
+            ChamberDriftNotifications.showTest(this)
+            return
+        }
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            requestChamberTestAfterPermission = true
+            showDetail(getString(R.string.chamber_test_permission_pending))
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), NOTIFICATION_PERMISSION_REQUEST)
+            return
+        }
+        showDetail(getString(R.string.probe_target_notification_permission_denied))
+    }
+
+    private fun shareSanitisedDiagnostics() {
+        val now = SystemClock.elapsedRealtime()
+        val snapshot = store.snapshot(now)
+        val version = try {
+            @Suppress("DEPRECATION")
+            packageManager.getPackageInfo(packageName, 0).versionName ?: "unknown"
+        } catch (_: Exception) { "unknown" }
+        val nativeUnit = snapshot.reading?.nativeUnit?.takeIf { it == "celsius" || it == "fahrenheit" } ?: "unknown"
+        val age = snapshot.ageSeconds?.takeIf { it.isFinite() }?.let { "%.1f s".format(Locale.ROOT, it) } ?: "unknown"
+        val report = listOf(
+            "Open-Akorn connection diagnostics",
+            "App version: $version",
+            "Android API: ${Build.VERSION.SDK_INT}",
+            "Connection: ${snapshot.source}",
+            "Status: ${snapshot.state.wireValue}",
+            "Reading age: $age",
+            "Controller unit: $nativeUnit",
+            "Mode: ${if (snapshot.demo) "simulation" else "read-only monitor"}",
+            "Protocol: local TCP/BLE status only; writes disabled",
+        ).joinToString("\n")
+        val intent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_SUBJECT, getString(R.string.diagnostics_subject))
+            putExtra(Intent.EXTRA_TEXT, report)
+        }
+        startActivity(Intent.createChooser(intent, getString(R.string.diagnostics_chooser)))
     }
 
     private fun setProbeTargetAlertsEnabled(enabled: Boolean) {

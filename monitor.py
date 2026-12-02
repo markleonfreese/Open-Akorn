@@ -134,6 +134,7 @@ class Snapshot:
         self.value = None
         self.timestamp = None
         self.last_seen_at = None
+        self.sample_sequence = 0
         self.state = 'waiting'
 
     def publish(self, value, now=None, wall_now=None):
@@ -145,6 +146,7 @@ class Snapshot:
             self.value = value
             self.timestamp = time.monotonic() if now is None else now
             self.last_seen_at = last_seen_at
+            self.sample_sequence += 1
             self.state = 'live'
 
     def disconnect(self):
@@ -159,6 +161,7 @@ class Snapshot:
                 state=state,
                 age_seconds=age,
                 last_seen_at=self.last_seen_at,
+                sample_sequence=self.sample_sequence,
                 reading=self.value if state == 'live' else None,
             )
 
@@ -180,7 +183,7 @@ def receive(ip, size, state, stop_event=None, retry_delay=5, port=3333):
             return
 
 
-async def receive_ble(device_name, state, bleak_api=None, scan_timeout=10):
+async def receive_ble(device_name, state, bleak_api=None, scan_timeout=10, status_timeout=5):
     """Subscribe to one explicitly named Auto-Akorn status characteristic."""
     if bleak_api is None:
         try:
@@ -216,20 +219,35 @@ async def receive_ble(device_name, state, bleak_api=None, scan_timeout=10):
                     print('Ignoring invalid BLE status:', exc, flush=True)
                     return
                 state.publish(value)
+                received.set()
 
+            received = asyncio.Event()
             await client.start_notify(characteristic, on_notification)
-            await disconnected.wait()
+            while not disconnected.is_set():
+                try:
+                    await asyncio.wait_for(received.wait(), timeout=status_timeout)
+                except asyncio.TimeoutError as exc:
+                    raise OSError('BLE status notifications became stale') from exc
+                received.clear()
     finally:
         state.disconnect()
 
 
-def receive_ble_worker(device_name, state):
-    try:
-        asyncio.run(receive_ble(device_name, state))
-    except Exception:
-        # Avoid printing BLE library errors that can contain local device IDs.
-        print('BLE telemetry unavailable; check device visibility and Bluetooth permissions.', flush=True)
-        state.disconnect()
+def receive_ble_worker(device_name, state, stop_event=None, retry_delay=5, run_once=None):
+    """Reconnect to the explicitly named BLE status service; never pair or write."""
+    once = run_once or (lambda: asyncio.run(receive_ble(device_name, state)))
+    while stop_event is None or not stop_event.is_set():
+        try:
+            once()
+            print('BLE status connection ended; retrying the read-only connection.', flush=True)
+        except Exception:
+            # Avoid printing BLE library errors that can contain local device IDs.
+            print('BLE telemetry unavailable; retrying after checking device visibility and Bluetooth permissions.', flush=True)
+            state.disconnect()
+        if stop_event is None:
+            time.sleep(retry_delay)
+        elif stop_event.wait(retry_delay):
+            break
 
 
 PWA_ROOT = Path(__file__).resolve().parent / 'pwa'
@@ -238,6 +256,7 @@ PWA_ASSETS = {
     '/app.js': ('app.js', 'text/javascript; charset=utf-8'),
     '/session-history.js': ('session-history.js', 'text/javascript; charset=utf-8'),
     '/probe-target-alerts.js': ('probe-target-alerts.js', 'text/javascript; charset=utf-8'),
+    '/chamber-drift-alerts.js': ('chamber-drift-alerts.js', 'text/javascript; charset=utf-8'),
     '/styles.css': ('styles.css', 'text/css; charset=utf-8'),
     '/manifest.webmanifest': ('manifest.webmanifest', 'application/manifest+json'),
     '/service-worker.js': ('service-worker.js', 'text/javascript; charset=utf-8'),
@@ -422,12 +441,13 @@ def main():
                 return
             state.publish(configured_demo)
             time.sleep(1)
+    worker_stop = threading.Event()
     if args.demo:
         target, worker_args = simulate, ()
     elif args.ble_name:
-        target, worker_args = receive_ble_worker, (args.ble_name, state)
+        target, worker_args = receive_ble_worker, (args.ble_name, state, worker_stop)
     else:
-        target, worker_args = receive, (str(args.ip), args.frame_size, state)
+        target, worker_args = receive, (str(args.ip), args.frame_size, state, worker_stop)
     thread = threading.Thread(target=target, args=worker_args, daemon=True)
     thread.start()
     print(f'Open http://127.0.0.1:{httpd.server_port}', flush=True)
@@ -436,6 +456,7 @@ def main():
     except KeyboardInterrupt:
         pass
     finally:
+        worker_stop.set()
         httpd.server_close()
         if mqtt_bridge is not None:
             mqtt_bridge.stop()

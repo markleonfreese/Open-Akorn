@@ -30,6 +30,10 @@
       </div>
       <span id="ageText" class="age">—</span>
     </section>
+    <section class="diagnostics" aria-label="Connection diagnostics">
+      <button id="copyDiagnostics" class="secondary-button" type="button">Copy sanitised diagnostics</button>
+      <span id="diagnosticsStatus" role="status" aria-live="polite">Addresses and Bluetooth names are excluded.</span>
+    </section>
 
     <div id="demoBanner" class="demo-banner" hidden>SIMULATION — these values are a fixture, not a grill.</div>
 
@@ -66,6 +70,21 @@
       <h2 id="probeAlertsHeading">Probe target alerts</h2>
       <button id="enableProbeTargetAlerts" class="secondary-button" type="button" hidden>Enable probe target alerts</button>
       <p id="probeTargetAlertsNote">Optional local notification when a fresh connected probe reading crosses its controller-reported target. The page must stay active and connected. Not a food-safety alert.</p>
+    </section>
+
+    <section class="chamber-alerts" aria-labelledby="chamberAlertsHeading">
+      <h2 id="chamberAlertsHeading">Chamber drift alerts</h2>
+      <p>Optional local notice after the chamber remains outside your range. Keep this app open and visible with fresh grill readings. This does not control the grill and is not a safety alarm.</p>
+      <form id="chamberAlertForm">
+        <label class="chamber-alert-enable"><input id="chamberAlertEnabled" type="checkbox"> Enable chamber drift notices</label>
+        <label>High threshold °C <input id="chamberHighC" type="number" min="0" max="400" step="1" required></label>
+        <label>Low threshold °C <input id="chamberLowC" type="number" min="-17.8" max="399" step="1" required></label>
+        <label>Dwell seconds <input id="chamberDwellSeconds" type="number" min="30" max="3600" step="30" required></label>
+        <label>Rearm hysteresis °C <input id="chamberHysteresisC" type="number" min="0" max="50" step="1" required></label>
+        <button id="saveChamberAlerts" type="submit">Save alert range</button>
+        <button id="testChamberAlert" class="secondary-button" type="button">Send test notification</button>
+      </form>
+      <p id="chamberAlertStatus" role="status" aria-live="polite">Alerts are off.</p>
     </section>
 
     <section class="reported-status" aria-label="Reported controller status">
@@ -138,6 +157,7 @@
   </main>
   <script src="/session-history.js" defer></script>
   <script src="/probe-target-alerts.js" defer></script>
+  <script src="/chamber-drift-alerts.js" defer></script>
   <script src="/app.js" defer></script>
 </body>
 </html>
