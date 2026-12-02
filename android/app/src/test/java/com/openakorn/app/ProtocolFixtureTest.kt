@@ -33,7 +33,11 @@ class ProtocolFixtureTest {
                 provenance in setOf("synthetic-apk-derived-2.0.8", "community-report", "synthetic-invalid"),
             )
             if (columns[5] != "true") {
-                assertEquals("$name valid fixture must be synthetic", "synthetic-apk-derived-2.0.8", provenance)
+                assertEquals(
+                    "$name rejected fixture must not claim APK-derived validity",
+                    false,
+                    provenance == "synthetic-apk-derived-2.0.8",
+                )
                 assertThrows("$name should be rejected", IllegalArgumentException::class.java) {
                     if (transport == "ble") AkornProtocol.decodeBle(payload)
                     else AkornProtocol.decodeTcp(payload, frameSize)
