@@ -56,16 +56,16 @@ class HomeAssistantMqttTests(unittest.TestCase):
         self.assertEqual(seen["entity_category"], "diagnostic")
         self.assertEqual(seen["value_template"], "{{ as_datetime(value) }}")
 
-    def test_fresh_snapshot_publishes_alarm_fan_age_and_last_seen(self):
+    def test_fresh_snapshot_keeps_unverified_alarm_fan_unavailable(self):
         messages = self.adapter.state(live_snapshot())
         states = {m.topic.rsplit("/", 1)[-1]: m.payload for m in messages if "/state/" in m.topic}
         availability = {m.topic.rsplit("/", 1)[-1]: m.payload for m in messages if "/availability/" in m.topic}
-        self.assertEqual(states["alarm_active"], "OFF")
-        self.assertEqual(states["fan_mode"], "auto")
+        self.assertNotIn("alarm_active", states)
+        self.assertNotIn("fan_mode", states)
         self.assertEqual(states["reading_age"], "1.0")
         self.assertEqual(states["last_seen"], "2026-12-01T07:00:00Z")
-        self.assertEqual(availability["alarm_active"], "online")
-        self.assertEqual(availability["fan_mode"], "online")
+        self.assertEqual(availability["alarm_active"], "offline")
+        self.assertEqual(availability["fan_mode"], "offline")
         self.assertEqual(availability["reading_age"], "online")
         self.assertEqual(availability["last_seen"], "online")
         active = live_snapshot()

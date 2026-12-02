@@ -43,7 +43,7 @@ class PwaTests(unittest.TestCase):
         with urlopen(self.base + '/api/status', timeout=3) as response:
             payload = json.load(response)
             self.assertEqual(response.headers['Cache-Control'], 'no-store')
-        self.assertEqual(payload['schema_version'], 1)
+        self.assertEqual(payload['schema_version'], 2)
         self.assertEqual(payload['model'], 'akorn-auto')
         self.assertEqual(payload['source'], 'tcp')
         self.assertFalse(payload['demo'])

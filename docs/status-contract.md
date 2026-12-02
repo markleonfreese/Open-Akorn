@@ -1,10 +1,10 @@
 # Normalised telemetry contract
 
-Version 1 is the shared meaning of a status sample across the Python gateway, Android app and PWA. The PWA consumes `/api/status`; it does not decode grill frames. The Android app uses the same field names and freshness rules while it owns a direct connection.
+Version 2 is the shared meaning of a status sample across the Python gateway, Android app, PWA and optional MQTT adapter. The PWA consumes `/api/status`; it does not decode grill frames. Android uses the same normalized Celsius readings while it owns a direct connection.
 
 ```json
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "model": "akorn-auto",
   "source": "tcp",
   "demo": false,
@@ -15,17 +15,22 @@ Version 1 is the shared meaning of a status sample across the Python gateway, An
     "pit": {"current_f": 105, "current_c": 40.6, "target_f": 225, "target_c": 107.2},
     "probe1": {"current_f": 69, "current_c": 20.6, "target_f": 96, "target_c": 35.6},
     "probe2": {"current_f": null, "current_c": null, "target_f": null, "target_c": null},
-    "alarm": false,
-    "fan_mode": "auto",
+    "native_unit": "fahrenheit",
+    "controller_state": "on",
+    "timer_raw": "1000",
+    "alarm": null,
+    "fan_mode": null,
     "fan_percent": null
   }
 }
 ```
 
-- `source` is `demo`, `tcp`, or `ble`; `demo` is always explicit and can never be interpreted as a connected grill.
-- `state` is `waiting`, `connecting`, `live`, `stale`, `disconnected`, or `unavailable`. `reading` is `null` unless the latest valid sample is fresh.
-- `last_seen_at` is the UTC time of the latest valid sample in ISO 8601 form; it remains present when the connection becomes stale or disconnected and is `null` before the first sample. `age_seconds` is based on a monotonic clock and continues to grow after a disconnect.
-- Current probe sentinel 1000 and target sentinel 4096 map to JSON `null`; a measured zero remains zero. Celsius is derived once from native Fahrenheit and rounded to one decimal place.
-- `fan_percent` is present only for the reported manual mode. It is not fan RPM. These values are observed status only, never commands or safety guidance.
-- The Python API sends `Cache-Control: no-store`. The PWA service worker may cache only versioned application assets. It must always fetch `/api/status` from the network and clear readings on timeout or loss of the gateway.
-- Shared byte-level examples are in [`protocol-fixtures/status.csv`](../protocol-fixtures/status.csv). Their provenance is community protocol documentation plus synthetic variants; none is physical-device evidence.
+- `source` is `demo`, `tcp`, or `ble`; demo is always explicit and never means a grill is connected. `state` is `waiting`, `connecting`, `live`, `stale`, `disconnected`, or `unavailable`. `reading` is null unless the latest valid sample is fresh.
+- `last_seen_at` is the UTC time of the latest valid sample; it remains present when stale/disconnected. `age_seconds` uses a monotonic clock and continues growing after disconnect.
+- The 20-byte AKORN layout follows static inspection of the user-supplied Char-Griller 2.0.8 APK parser and its TCP caller. Its status word reports a native unit flag and controller state; the timer bytes are exposed as raw hex only because their encoding and running/paused semantics remain unresolved. The APK was not installed or executed, its signer/backend authenticity was not established, and no physical grill sample has verified this interpretation.
+- Temperatures in the 20-byte profile are native Celsius or Fahrenheit according to the packed status unit flag. Both `_c` and `_f` fields are normalized equivalents, derived exactly once. Celsius is the dashboard display. A sample with an unrecognized unit is rejected; it is never guessed or included in history/alerts/MQTT. A per-grill display-unit selector and preference persistence are not implemented yet.
+- Current sentinel 1000 and target sentinel 4096 map to JSON null; a measured zero remains zero. A disconnected probe is unavailable, not zero.
+- The APK's alarm and fan semantics are not established by the evidence reviewed here. `alarm`, `fan_mode` and `fan_percent` are null and must be shown as unknown/unavailable. Do not infer them from bytes previously labelled alarm/fan by community ports. The older 16-byte frame remains a separate community-reported profile; its unit and status semantics are not established by the APK's 20-byte parser.
+- `controller_state` is reported as `on`/`off` only for understood status digit values; other values are null. It is observational only. It does not trigger any command.
+- The Python API sends `Cache-Control: no-store`. The PWA service worker may cache only versioned application assets and always fetches `/api/status` from the network. It clears readings on timeout or gateway loss.
+- Shared byte examples are in [`protocol-fixtures/status.csv`](../protocol-fixtures/status.csv), with per-row provenance. They are static APK-derived, community-reported or synthetic-invalid examples, not physical-device evidence.

@@ -29,6 +29,10 @@
     <string name="fan_mode_reported">%1$s (reported)</string>
     <string name="alarm_active">Active</string>
     <string name="alarm_not_reported_active">Not reported active</string>
+    <string name="native_unit_status">Controller reports %1$s · dashboard displays Celsius</string>
+    <string name="native_unit_unknown">Controller unit is not reported</string>
+    <string name="celsius">Celsius</string>
+    <string name="fahrenheit">Fahrenheit</string>
     <string name="cook_timer">Cook timer</string>
     <string name="timer_not_running">No local timer running</string>
     <string name="timer_remaining">%1$s remaining</string>

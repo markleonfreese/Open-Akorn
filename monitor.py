@@ -25,7 +25,7 @@ BLE_STATUS_HEADER = bytes.fromhex('00191400')
 
 def demo_reading(*, frame_size=20, pit_c=None, pit_target_c=None, probe1_c=None,
                  probe1_target_c=None, probe2_c=None, probe2_target_c=None,
-                 disconnected_probes=(), alarm=False):
+                 disconnected_probes=(), alarm=None):
     """Return a configurable synthetic reading without touching a controller."""
     reading = decode(FRAME[:frame_size], frame_size)
     for name, current, target in (
@@ -49,22 +49,49 @@ def demo_reading(*, frame_size=20, pit_c=None, pit_target_c=None, probe1_c=None,
         reading[f'probe{number}'] = dict(
             current_f=None, current_c=None, target_f=None, target_c=None,
         )
-    reading['alarm'] = bool(alarm)
+    if alarm is not None:
+        reading['alarm'] = bool(alarm)
     return reading
 
 
 def decode(frame, size):
     if size not in (16, 20) or len(frame) != size:
         raise ValueError('unexpected frame size')
-    if frame[4] not in (0, 16) or frame[5] != 0:
-        raise ValueError('unexpected status header')
+
+    # The 20-byte Auto-Akorn layout is derived from the supplied 2.0.8 APK
+    # parser. Its packed decimal status word is at bytes 16..17. The older
+    # 16-byte layout remains a separately reported community interpretation.
+    native_unit = 'fahrenheit'
+    controller_state = None
+    timer_raw = None
+    if size == 20:
+        status_digits = frame[16:18].hex()
+        try:
+            status = int(status_digits, 10)
+        except ValueError as exc:
+            raise ValueError('unknown packed controller status') from exc
+        unit_flag = (status // 100) % 10
+        if unit_flag == 1:
+            native_unit = 'celsius'
+        elif unit_flag != 0:
+            raise ValueError('unknown native temperature unit')
+        state_flag = status // 1000
+        controller_state = {0: 'off', 1: 'on'}.get(state_flag)
+        timer_raw = frame[4:6].hex()
+    elif frame[4] not in (0, 16) or frame[5] != 0:
+        raise ValueError('unexpected legacy status header')
 
     def temperature(offset, sentinel):
         value = struct.unpack_from('>H', frame, offset)[0]
         if value == sentinel:
             return None, None
-        if not 0 <= value <= 750:
+        maximum = 400 if native_unit == 'celsius' else 750
+        if not 0 <= value <= maximum:
             raise ValueError('unexpected temperature')
+        if native_unit == 'celsius':
+            celsius = float(value)
+            fahrenheit = round(value * 9 / 5 + 32)
+            return fahrenheit, round(celsius, 1)
         return value, round((value - 32) * 5 / 9, 1)
 
     def probe(offset):
@@ -73,18 +100,10 @@ def decode(frame, size):
         return dict(current_f=current_f, current_c=current_c,
                     target_f=target_f, target_c=target_c)
 
-    mode = speed = None
-    if size == 20:
-        if frame[16] not in (0, 16):
-            raise ValueError('unexpected fan mode')
-        mode = 'auto' if frame[16] == 16 else 'manual'
-        if mode == 'manual':
-            if frame[17] > 100:
-                raise ValueError('unexpected fan speed')
-            speed = frame[17]
     return dict(pit=probe(0), probe1=probe(6), probe2=probe(10),
-                alarm=frame[4] == 0, fan_mode=mode, fan_percent=speed,
-                raw_hex=frame.hex(), frame_size=size)
+                alarm=None, fan_mode=None, fan_percent=None,
+                native_unit=native_unit, controller_state=controller_state,
+                timer_raw=timer_raw, raw_hex=frame.hex(), frame_size=size)
 
 
 def decode_ble_status_notification(payload):
@@ -234,9 +253,10 @@ def api_status(state, demo, source=None):
     reading = snapshot.get('reading')
     if reading is not None:
         reading = {key: reading[key] for key in
-                   ('pit', 'probe1', 'probe2', 'alarm', 'fan_mode', 'fan_percent')}
+                   ('pit', 'probe1', 'probe2', 'alarm', 'fan_mode', 'fan_percent',
+                    'native_unit', 'controller_state', 'timer_raw')}
     return {
-        'schema_version': 1,
+        'schema_version': 2,
         'model': 'akorn-auto',
         'source': source or ('demo' if demo else 'tcp'),
         'demo': bool(demo),

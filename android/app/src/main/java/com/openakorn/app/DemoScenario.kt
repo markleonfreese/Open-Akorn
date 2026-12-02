@@ -42,7 +42,7 @@ data class DemoScenario(
             probe2TargetC = reading.probe2.targetC ?: 35.6,
             probe1Disconnected = reading.probe1.currentC == null,
             probe2Disconnected = reading.probe2.currentC == null,
-            alarmActive = reading.alarm,
+            alarmActive = reading.alarm == true,
         )
 
         private fun probe(

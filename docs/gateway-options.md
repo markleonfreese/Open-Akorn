@@ -5,7 +5,7 @@ Updated 1 December 2026. This compares low-cost ways to run Open-Akorn locally. 
 ## Recommendation
 
 - For a single operator, use the existing Android app directly with the grill. The current app has explicit TCP/BLE connection selection and disconnects when backgrounded; it does not need a second server or another client competing for the controller connection.
-- If Home Assistant is already in use and persistent house-wide readings are wanted, run the existing Python monitor on an already-owned computer or Raspberry Pi near the grill and publish through its optional local MQTT bridge. Home Assistant discovers temperatures/targets, alarm, fan mode, reading age and last-seen. Keep the broker private and the dashboard/API on loopback. The custom MQTT entities now have deterministic contract tests; a real Home Assistant entity-registry check is outstanding.
+- If Home Assistant is already in use and persistent house-wide readings are wanted, run the existing Python monitor on an already-owned computer or Raspberry Pi near the grill and publish through its optional local MQTT bridge. Home Assistant discovers normalized temperatures/targets, reading age and last-seen. Alarm/fan entities remain unavailable pending verified meanings. Keep the broker private and the dashboard/API on loopback. The custom MQTT entities have deterministic contract tests; a real Home Assistant entity-registry check is outstanding.
 - Do not buy an ESP32 or replace the controller for this MVP. A network dashboard for phones or other household devices needs a separately designed authenticated gateway; do not change the loopback bind to share it.
 
 ## Option comparison

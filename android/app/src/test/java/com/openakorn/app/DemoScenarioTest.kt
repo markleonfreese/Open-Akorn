@@ -31,7 +31,7 @@ class DemoScenarioTest {
         assertEquals(121.1, reading.pit.targetC!!, 0.0)
         assertEquals(20.6, reading.probe1.currentC!!, 0.0)
         assertEquals(75.0, reading.probe2.currentC!!, 0.0)
-        assertTrue(reading.alarm)
+        assertEquals(true, reading.alarm)
         assertEquals(fixture.fanMode, reading.fanMode)
     }
 
@@ -49,7 +49,7 @@ class DemoScenarioTest {
 
         assertNull(reading.probe2.currentC)
         assertNull(reading.probe2.targetC)
-        assertFalse(reading.alarm)
+        assertEquals(false, reading.alarm)
     }
 
     @Test(expected = IllegalArgumentException::class)

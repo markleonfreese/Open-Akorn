@@ -88,6 +88,7 @@ Use this checklist with the full procedure in [bench.md](bench.md). Keep the gri
 - [ ] Start with **Try demo**, confirm SIMULATION is clear, and verify both Celsius and disconnected-probe display.
 - [ ] Choose one transport (TCP or BLE); close the official app and other monitor clients first.
 - [ ] Compare 30+ consecutive pit/probe readings and targets with the panel. Change a target on the physical controller only and check the reported value follows.
+- [ ] Compare the controller's displayed native unit with Open-Akorn's reported native-unit label and Celsius dashboard. Without changing any unit via software, observe whether ordinary controller off/on or cold reconnect changes native units; record only cold observations and do not reset firmware.
 - [ ] Unplug a probe only while cold; confirm its reading becomes unavailable. Check natural alarm/fan status only; do not provoke a fault.
 - [ ] Stop the monitor or disconnect the link; confirm readings clear. Reconnect manually and record startup/reconnect behavior.
 - [ ] Confirm the factory controller remains usable and unchanged. Do not proceed past any disagreement.
@@ -101,6 +102,7 @@ Copy the table into a private note and share only sanitised observations. Keep M
 | Test commit and Python version | |
 | TCP or BLE | |
 | 30+ consecutive samples match panel | |
+| Controller native unit vs app label | |
 | Probe 1 and 2 current/target match | |
 | Unplugged probes reported unavailable | |
 | Physical target change follows telemetry | |

@@ -16,10 +16,13 @@ data class TelemetryReading(
     val pit: ProbeReading,
     val probe1: ProbeReading,
     val probe2: ProbeReading,
-    val alarm: Boolean,
+    val alarm: Boolean?,
     val fanMode: String?,
     val fanPercent: Int?,
     val frameSize: Int,
+    val nativeUnit: String = "unknown",
+    val controllerState: String? = null,
+    val timerRaw: String? = null,
 )
 
 object AkornProtocol {
@@ -49,57 +52,69 @@ object AkornProtocol {
     private fun decodeFrame(frame: ByteArray, frameSize: Int): TelemetryReading {
         require(frameSize == 16 || frameSize == 20) { "Unsupported status frame size" }
         require(frame.size == frameSize) { "Unexpected status frame length" }
-        require(unsigned(frame[4]) == 0 || unsigned(frame[4]) == 16) { "Unexpected status alarm byte" }
-        require(unsigned(frame[5]) == 0) { "Unexpected reserved status byte" }
-
-        val fanMode: String?
-        val fanPercent: Int?
+        var nativeUnit = "fahrenheit"
+        var controllerState: String? = null
+        val timerRaw: String?
         if (frameSize == 20) {
-            fanMode = when (unsigned(frame[16])) {
-                0 -> "manual"
-                16 -> "auto"
-                else -> throw IllegalArgumentException("Unexpected reported fan mode")
+            val statusDigits = frame.copyOfRange(16, 18).joinToString("") { "%02x".format(unsigned(it)) }
+            val status = statusDigits.toIntOrNull(10)
+                ?: throw IllegalArgumentException("Unknown packed controller status")
+            nativeUnit = when ((status / 100) % 10) {
+                0 -> "fahrenheit"
+                1 -> "celsius"
+                else -> throw IllegalArgumentException("Unknown native temperature unit")
             }
-            fanPercent = if (fanMode == "manual") unsigned(frame[17]).also {
-                require(it <= 100) { "Unexpected reported fan speed" }
-            } else {
-                null
+            controllerState = when (status / 1000) {
+                0 -> "off"
+                1 -> "on"
+                else -> null
             }
+            timerRaw = frame.copyOfRange(4, 6).joinToString("") { "%02x".format(unsigned(it)) }
         } else {
-            fanMode = null
-            fanPercent = null
+            require(unsigned(frame[4]) == 0 || unsigned(frame[4]) == 16) { "Unexpected legacy status byte" }
+            require(unsigned(frame[5]) == 0) { "Unexpected legacy reserved byte" }
+            timerRaw = null
         }
 
         return TelemetryReading(
-            pit = probe(frame, 0),
-            probe1 = probe(frame, 6),
-            probe2 = probe(frame, 10),
-            alarm = unsigned(frame[4]) == 0,
-            fanMode = fanMode,
-            fanPercent = fanPercent,
+            pit = probe(frame, 0, nativeUnit),
+            probe1 = probe(frame, 6, nativeUnit),
+            probe2 = probe(frame, 10, nativeUnit),
+            alarm = null,
+            fanMode = null,
+            fanPercent = null,
             frameSize = frameSize,
+            nativeUnit = nativeUnit,
+            controllerState = controllerState,
+            timerRaw = timerRaw,
         )
     }
 
-    private fun probe(frame: ByteArray, offset: Int): ProbeReading {
-        val current = temperature(readUnsignedShort(frame, offset), sentinel = 1000)
-        val target = temperature(readUnsignedShort(frame, offset + 2), sentinel = 4096)
+    private fun probe(frame: ByteArray, offset: Int, unit: String): ProbeReading {
+        val current = temperature(readUnsignedShort(frame, offset), sentinel = 1000, unit = unit)
+        val target = temperature(readUnsignedShort(frame, offset + 2), sentinel = 4096, unit = unit)
         return ProbeReading(
-            currentF = current,
-            currentC = celsius(current),
-            targetF = target,
-            targetC = celsius(target),
+            currentF = asFahrenheit(current, unit),
+            currentC = asCelsius(current, unit),
+            targetF = asFahrenheit(target, unit),
+            targetC = asCelsius(target, unit),
         )
     }
 
-    private fun temperature(value: Int, sentinel: Int): Int? {
+    private fun temperature(value: Int, sentinel: Int, unit: String): Int? {
         if (value == sentinel) return null
-        require(value in 0..750) { "Unexpected reported temperature" }
+        require(value in 0..(if (unit == "celsius") 400 else 750)) { "Unexpected reported temperature" }
         return value
     }
 
-    private fun celsius(value: Int?): Double? = value?.let {
+    private fun asCelsius(value: Int?, unit: String): Double? = value?.let {
+        if (unit == "celsius") return@let it.toDouble()
         (((it - 32) * 50.0 / 9.0).roundToInt() / 10.0)
+    }
+
+    private fun asFahrenheit(value: Int?, unit: String): Int? = value?.let {
+        if (unit == "celsius") return@let (it * 9.0 / 5.0 + 32).roundToInt()
+        it
     }
 
     private fun readUnsignedShort(bytes: ByteArray, offset: Int): Int =

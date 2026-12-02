@@ -23,10 +23,10 @@ class ProtocolFixtureTest {
         rows.forEach { line ->
             val columns = line.split(',')
             val name = columns[0]
-            val transport = columns[1]
-            val frameSize = columns[2].toInt()
-            val payload = AkornProtocol.fromHex(columns[3])
-            if (columns[4] != "true") {
+            val transport = columns[2]
+            val frameSize = columns[3].toInt()
+            val payload = AkornProtocol.fromHex(columns[4])
+            if (columns[5] != "true") {
                 assertThrows("$name should be rejected", IllegalArgumentException::class.java) {
                     if (transport == "ble") AkornProtocol.decodeBle(payload)
                     else AkornProtocol.decodeTcp(payload, frameSize)
@@ -36,15 +36,18 @@ class ProtocolFixtureTest {
 
             val reading = if (transport == "ble") AkornProtocol.decodeBle(payload)
             else AkornProtocol.decodeTcp(payload, frameSize)
-            assertEquals("$name pit current", nullableInt(columns[5]), reading.pit.currentF)
-            assertEquals("$name pit target", nullableInt(columns[6]), reading.pit.targetF)
-            assertEquals("$name probe 1 current", nullableInt(columns[7]), reading.probe1.currentF)
-            assertEquals("$name probe 1 target", nullableInt(columns[8]), reading.probe1.targetF)
-            assertEquals("$name probe 2 current", nullableInt(columns[9]), reading.probe2.currentF)
-            assertEquals("$name probe 2 target", nullableInt(columns[10]), reading.probe2.targetF)
-            assertEquals("$name alarm", columns[11].toBoolean(), reading.alarm)
-            assertEquals("$name fan mode", columns[12].ifEmpty { null }, reading.fanMode)
-            assertEquals("$name fan percent", nullableInt(columns[13]), reading.fanPercent)
+            assertEquals("$name pit current", nullableInt(columns[6]), reading.pit.currentF)
+            assertEquals("$name pit target", nullableInt(columns[7]), reading.pit.targetF)
+            assertEquals("$name probe 1 current", nullableInt(columns[8]), reading.probe1.currentF)
+            assertEquals("$name probe 1 target", nullableInt(columns[9]), reading.probe1.targetF)
+            assertEquals("$name probe 2 current", nullableInt(columns[10]), reading.probe2.currentF)
+            assertEquals("$name probe 2 target", nullableInt(columns[11]), reading.probe2.targetF)
+            assertEquals("$name native unit", columns[12].ifEmpty { null }, reading.nativeUnit)
+            assertEquals("$name controller state", columns[13].ifEmpty { null }, reading.controllerState)
+            assertEquals("$name timer raw", columns[14].ifEmpty { null }, reading.timerRaw)
+            assertEquals("$name alarm", columns[15].ifEmpty { null }?.toBoolean(), reading.alarm)
+            assertEquals("$name fan mode", columns[16].ifEmpty { null }, reading.fanMode)
+            assertEquals("$name fan percent", nullableInt(columns[17]), reading.fanPercent)
         }
     }
 
@@ -56,6 +59,20 @@ class ProtocolFixtureTest {
         assertEquals(40.6, value.pit.currentC!!, 0.0)
         assertEquals(107.2, value.pit.targetC!!, 0.0)
         assertEquals(20.6, value.probe1.currentC!!, 0.0)
+    }
+
+    @Test
+    fun nativeCelsiusFixtureIsNotConvertedTwice() {
+        val value = AkornProtocol.decodeTcp(
+            AkornProtocol.fromHex("0064006e10000014002303e81000100011321100"),
+        )
+        assertEquals("celsius", value.nativeUnit)
+        assertEquals("on", value.controllerState)
+        assertEquals(100.0, value.pit.currentC!!, 0.0)
+        assertEquals(212, value.pit.currentF)
+        assertEquals(20.0, value.probe1.currentC!!, 0.0)
+        assertEquals(null, value.alarm)
+        assertEquals(null, value.fanMode)
     }
 
     private fun nullableInt(value: String): Int? = value.ifEmpty { null }?.toInt()

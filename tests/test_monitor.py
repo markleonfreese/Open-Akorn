@@ -22,7 +22,11 @@ class MonitorTests(unittest.TestCase):
         self.assertEqual(v['pit']['target_f'], 225)
         self.assertIsNone(v['probe2']['current_c'])
         self.assertIsNone(v['probe2']['target_c'])
-        self.assertEqual(v['fan_mode'], 'auto')
+        self.assertIsNone(v['fan_mode'])
+        self.assertEqual(v['native_unit'], 'fahrenheit')
+        self.assertEqual(v['controller_state'], 'on')
+        self.assertEqual(v['timer_raw'], '1000')
+        self.assertIsNone(v['alarm'])
         self.assertIsNone(v['fan_percent'])
 
     def test_demo_reading_supports_configured_temperatures_probes_and_alarm(self):
@@ -52,15 +56,16 @@ class MonitorTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'only probes 1 and 2'):
             demo_reading(disconnected_probes=(0,))
 
-    def test_manual_fan(self):
+    def test_disputed_fan_and_alarm_fields_remain_unknown(self):
         v = decode(FRAME[:16] + bytes([0, 50, 17, 0]), 20)
-        self.assertEqual(v['fan_percent'], 50)
+        self.assertIsNone(v['fan_percent'])
+        self.assertIsNone(v['alarm'])
 
     def test_legacy_does_not_invent_fan_mode(self):
         self.assertIsNone(decode(FRAME[:16], 16)['fan_mode'])
 
     def test_wrong_size_and_bad_header(self):
-        for frame in (FRAME[:-1], FRAME + b'x', FRAME[:4] + b'\x99' + FRAME[5:]):
+        for frame in (FRAME[:-1], FRAME + b'x', FRAME[:16] + bytes.fromhex('1232') + FRAME[18:]):
             with self.assertRaises(ValueError):
                 decode(frame, 20)
 
@@ -68,9 +73,17 @@ class MonitorTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             decode(b'\xff\xff' + FRAME[2:], 20)
 
-    def test_manual_speed_rejected(self):
+    def test_unknown_packed_unit_rejected(self):
         with self.assertRaises(ValueError):
-            decode(FRAME[:16] + bytes([0, 101, 17, 0]), 20)
+            decode(FRAME[:16] + bytes.fromhex('1232') + FRAME[18:], 20)
+
+    def test_native_celsius_is_normalized_once(self):
+        value = decode(bytes.fromhex('0064006e10000014002303e81000100011321100'), 20)
+        self.assertEqual(value['native_unit'], 'celsius')
+        self.assertEqual(value['pit']['current_c'], 100.0)
+        self.assertEqual(value['pit']['current_f'], 212)
+        self.assertEqual(value['pit']['target_c'], 110.0)
+        self.assertEqual(value['probe1']['current_c'], 20.0)
 
     def test_stream_coalescing_and_truncation(self):
         self.assertEqual(list(read_frames(BytesIO(FRAME * 2), 20)), [FRAME, FRAME])

@@ -76,6 +76,16 @@
 
         </LinearLayout>
 
+        <TextView
+            android:id="@+id/nativeUnitText"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:accessibilityLiveRegion="polite"
+            android:text="@string/native_unit_unknown"
+            android:textColor="@color/akorn_muted"
+            android:textSize="13sp" />
+
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"

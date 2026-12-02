@@ -34,12 +34,11 @@ class ProtocolFixtureTests(unittest.TestCase):
                 self.assertIsNone(result[probe]['target_f'])
                 self.assertIsNone(result[probe]['target_c'])
 
-    def test_alarm_flag_and_reserved_byte(self):
-        self.assertFalse(decode(FRAME, 20)['alarm'])
-        active = FRAME[:4] + b'\x00' + FRAME[5:]
-        self.assertTrue(decode(active, 20)['alarm'])
+    def test_disputed_alarm_and_fan_fields_are_unknown(self):
+        self.assertIsNone(decode(FRAME, 20)['alarm'])
+        self.assertIsNone(decode(FRAME, 20)['fan_mode'])
         with self.assertRaises(ValueError):
-            decode(FRAME[:5] + b'\x01' + FRAME[6:], 20)
+            decode(FRAME[:16] + bytes.fromhex('1232') + FRAME[18:], 20)
 
     def test_example_misaligned_frame_rejected(self):
         # Not proof of universal alignment: raw TCP has no established checksum.
@@ -68,7 +67,7 @@ class ReadOnlyHttpTests(unittest.TestCase):
             with urlopen(base + '/api/status', timeout=3) as response:
                 payload = json.load(response)
                 self.assertTrue(payload['demo'])
-                self.assertEqual(payload['schema_version'], 1)
+                self.assertEqual(payload['schema_version'], 2)
                 self.assertEqual(payload['source'], 'demo')
                 self.assertTrue(payload['last_seen_at'].endswith('Z'))
                 self.assertNotIn('raw_hex', payload['reading'])

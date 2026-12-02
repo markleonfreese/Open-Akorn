@@ -30,6 +30,8 @@ User-provided Char-Griller_2.0.8_APKPure.apk, SHA-256 bc5983764a8802927a3d7f13b9
 
 ## Wire facts / hypotheses
 
+The older community offset interpretation below conflicts with the user-supplied Char-Griller 2.0.8 parser for the 20-byte AKORN profile. Open-Akorn now uses APK-static-derived native unit/controller status fields for that profile and intentionally withholds alarm/fan state. Preserve the older interpretation as provenance-labelled community evidence only; it is not auto-detected and is not used by the 20-byte decoder. See [status-contract.md](status-contract.md) and [comparative-repository-audit-2026-12-01.md](comparative-repository-audit-2026-12-01.md).
+
 Community specification reports BLE advertisements Akorn-*, Gravity980-* or BLEWIFI APP. Status notification has 4-byte framing followed by 16 or 20 bytes of telemetry. TCP port 3333 streams raw telemetry without client payload, generally one client at a time. Frame length 20 is the reported AKORN variant; old Gravity firmware may use 16. Confirm against physical unit. Each temperature field is unsigned big-endian Fahrenheit. Offset map (zero-based):
 - 0 current pit, 2 pit target, 6 current meat 1, 8 meat 1 target, 10 current meat 2, 12 meat 2 target (each two bytes).
 - Current sentinel 1000 = disconnected; target sentinel 4096 = unset. Bytes 4 and 5 are alarm (0 active, 16 silent) and reserved zero. 

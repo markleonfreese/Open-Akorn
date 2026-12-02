@@ -287,10 +287,12 @@ function renderStatus(payload) {
   demoBanner.hidden = !isDemo;
   stateDot.className = `state-dot${live ? ' live' : state === 'stale' || state === 'unavailable' || state === 'disconnected' ? ' problem' : ''}`;
   setTextIfChanged(statusText, isDemo ? 'SIMULATION' : live ? 'Live status received' : state === 'stale' ? 'Status is stale' : state === 'disconnected' ? 'Disconnected' : 'Waiting for local gateway');
+  const nativeUnit = live ? payload.reading.native_unit : null;
+  const reportedUnit = nativeUnit === 'celsius' ? 'Celsius' : nativeUnit === 'fahrenheit' ? 'Fahrenheit' : 'unknown';
   setTextIfChanged(detailText, isDemo
     ? 'Fixture data only. No grill is connected.'
     : live
-      ? 'Unverified hardware telemetry · monitoring only'
+      ? `Unverified hardware telemetry · controller reports ${reportedUnit}; dashboard displays Celsius · monitoring only`
       : 'No fresh reading is shown. Check the local monitor connection.');
   setTextIfChanged(ageText, live && typeof payload.age_seconds === 'number' ? `${Math.floor(payload.age_seconds)}s ago` : '—');
 
@@ -316,13 +318,13 @@ async function poll() {
     const response = await fetch('/api/status', { cache: 'no-store', signal: controller.signal });
     if (!response.ok) throw new Error('gateway unavailable');
     const payload = await response.json();
-    if (payload.schema_version !== 1) throw new Error('unsupported status schema');
+    if (payload.schema_version !== 2) throw new Error('unsupported status schema');
     renderStatus(payload);
     updateProbeTargetAlerts(payload);
     recordTemperatureSample(payload);
     if (cookSessions.record(payload)) renderCookSessions();
   } catch (_error) {
-    const payload = { state: 'unavailable', reading: null, demo: false, source: graphSource || 'unknown' };
+    const payload = { schema_version: 2, state: 'unavailable', reading: null, demo: false, source: graphSource || 'unknown' };
     renderStatus(payload);
     updateProbeTargetAlerts(payload);
     recordTemperatureSample(payload);

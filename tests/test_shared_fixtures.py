@@ -31,9 +31,13 @@ class SharedFixtureTests(unittest.TestCase):
                 self.assertEqual(self.integer(fixture['probe1_target_f']), reading['probe1']['target_f'])
                 self.assertEqual(self.integer(fixture['probe2_current_f']), reading['probe2']['current_f'])
                 self.assertEqual(self.integer(fixture['probe2_target_f']), reading['probe2']['target_f'])
-                self.assertEqual(fixture['alarm_active'] == 'true', reading['alarm'])
+                expected_alarm = {'true': True, 'false': False, '': None}[fixture['alarm_active']]
+                self.assertEqual(expected_alarm, reading['alarm'])
                 self.assertEqual(fixture['fan_mode'] or None, reading['fan_mode'])
                 self.assertEqual(self.integer(fixture['fan_percent']), reading['fan_percent'])
+                self.assertEqual(fixture['native_unit'] or None, reading['native_unit'])
+                self.assertEqual(fixture['controller_state'] or None, reading['controller_state'])
+                self.assertEqual(fixture['timer_raw'] or None, reading['timer_raw'])
 
     @staticmethod
     def decode_fixture(fixture, payload):

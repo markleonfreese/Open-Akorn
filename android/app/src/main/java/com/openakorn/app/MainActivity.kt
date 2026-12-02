@@ -73,6 +73,7 @@ class MainActivity : Activity() {
     private lateinit var probe2Target: TextView
     private lateinit var fanStatusText: TextView
     private lateinit var alarmStatusText: TextView
+    private lateinit var nativeUnitText: TextView
     private lateinit var cookTimerText: TextView
     private lateinit var temperatureGraph: TemperatureGraphView
     private val cookTimer = LocalCookTimer()
@@ -315,6 +316,7 @@ class MainActivity : Activity() {
         probe2Target = findViewById(R.id.probe2Target)
         fanStatusText = findViewById(R.id.fanStatusText)
         alarmStatusText = findViewById(R.id.alarmStatusText)
+        nativeUnitText = findViewById(R.id.nativeUnitText)
         cookTimerText = findViewById(R.id.cookTimerText)
         probeTargetAlertsButton = findViewById(R.id.probeTargetAlertsButton)
         temperatureGraph = findViewById(R.id.temperatureGraph)
@@ -1054,6 +1056,7 @@ class MainActivity : Activity() {
             probe2Target.setTextIfChanged(targetUnavailable)
             fanStatusText.setTextIfChanged(unknown)
             alarmStatusText.setTextIfChanged(unknown)
+            nativeUnitText.setTextIfChanged(getString(R.string.native_unit_unknown))
             if (alarmStatusText.currentTextColor != getColor(R.color.akorn_ink)) {
                 alarmStatusText.setTextColor(getColor(R.color.akorn_ink))
             }
@@ -1065,6 +1068,15 @@ class MainActivity : Activity() {
         probe1Target.setTextIfChanged(getString(R.string.target_value, celsius(reading.probe1.targetC)))
         probe2Current.setTextIfChanged(celsius(reading.probe2.currentC))
         probe2Target.setTextIfChanged(getString(R.string.target_value, celsius(reading.probe2.targetC)))
+        val unitLabel = when (reading.nativeUnit) {
+            "celsius" -> getString(R.string.celsius)
+            "fahrenheit" -> getString(R.string.fahrenheit)
+            else -> null
+        }
+        nativeUnitText.setTextIfChanged(
+            unitLabel?.let { getString(R.string.native_unit_status, it) }
+                ?: getString(R.string.native_unit_unknown),
+        )
         val fan = when (reading.fanMode) {
             "auto" -> getString(R.string.fan_auto_reported)
             "manual" -> reading.fanPercent?.let {
@@ -1073,9 +1085,13 @@ class MainActivity : Activity() {
             else -> getString(R.string.unknown)
         }
         fanStatusText.setTextIfChanged(fan)
-        val alarmText = getString(if (reading.alarm) R.string.alarm_active else R.string.alarm_not_reported_active)
+        val alarmText = when (reading.alarm) {
+            true -> getString(R.string.alarm_active)
+            false -> getString(R.string.alarm_not_reported_active)
+            null -> getString(R.string.unknown)
+        }
         alarmStatusText.setTextIfChanged(alarmText)
-        val alarmColor = getColor(if (reading.alarm) R.color.akorn_alarm else R.color.akorn_ink)
+        val alarmColor = getColor(if (reading.alarm == true) R.color.akorn_alarm else R.color.akorn_ink)
         if (alarmStatusText.currentTextColor != alarmColor) alarmStatusText.setTextColor(alarmColor)
     }
 

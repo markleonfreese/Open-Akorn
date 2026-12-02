@@ -1,5 +1,13 @@
 # Verification — 28 Nov 2026 AWST
 
+## APK-derived protocol correction — 2 Dec 2026 AWST
+
+- Reconciled the 20-byte Auto-Akorn decoder against static inspection of the user-supplied Char-Griller 2.0.8 APK parser. The packed status word is now parsed from the status group; native Celsius/Fahrenheit is explicit, normalized once, and unknown unit codes fail closed. The timer is kept as raw hex because its units/state are unresolved. Alarm and fan remain unknown rather than inferred from disputed bytes. The older 16-byte community profile stays separate.
+- Added provenance-labelled shared fixtures consumed by Python and Kotlin for APK-derived Fahrenheit/Celsius, BLE/TCP wrappers, the reported legacy frame, sentinels and malformed status. Both platform decoders assert normalized C/F results and unknown alarm/fan semantics. PWA status schema is version 2 and tells users which native unit the controller reported while displaying Celsius. Existing graphs, session data, alerts and MQTT use normalized Celsius.
+- Local evidence: `python3 -m unittest discover -s tests -v` — 75 passed; `node --test tests/pwa-sw.test.mjs tests/session-history.test.cjs` — 12 passed; `node --check pwa/app.js`, `python3 -m compileall -q .`, shared CSV structure check and `git diff --check` passed. Android Gradle tests/Lint/APK packaging could not run locally because this Mac has no Java runtime; PR CI is required for those.
+- Rendered the local loopback simulator in the in-app browser after refreshing its service-worker shell: SIMULATION was explicit, the dashboard showed 40.6°C/107.2°C pit current/target, probe 1 at 20.6°C/35.6°C, probe 2 unavailable, and fan state unknown. This was a browser emulation of synthetic loopback data, not Android or grill acceptance.
+- Evidence remains static APK analysis plus synthetic fixtures, not grill verification. The APK was not run/authenticated; native-unit reporting, controller state, alarm/fan meanings, timer semantics, physical sentinel behavior and reconnection still require the cold owner checklist. The app is Celsius-only and does not yet persist a selectable per-grill display preference or write a unit to the controller.
+
 ## Legacy app artifact versions — 1 Dec 2026
 
 - Rechecked the [Australian App Store listing](https://apps.apple.com/au/app/char-griller/id1551650169): it currently identifies the iOS app as version 2.0.5 (24 August 2022), iPhone only. The prior bounded inspection concerned a user-supplied Android 2.0.8 APK whose authenticity was not established. These are separate artifacts; the iOS listing cannot establish Android 2.0.8 screens or service behavior.
