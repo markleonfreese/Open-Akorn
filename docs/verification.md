@@ -1,5 +1,10 @@
 # Verification — 28 Nov 2026 AWST
 
+## Exact-head owner APK 0.1.3 — 2 Dec 2026 AWST
+
+- Downloaded the artifact from exact PR head `3535d9d8a4b46392b291d72f819ddc3772d6c05d` and verified ZIP integrity. Package metadata from the current Gradle configuration: `com.openakorn.app`, version `0.1.3`/code 4, minSdk 29. APK size: 2,927,848 bytes; SHA-256 `f0c65f93389c4571102ecb65d3cbb31f8cd3eafbb842ee762aa23dffc25381cd`. Local copy: `/Users/markfreese/Downloads/Open-Akorn-debug-0.1.3-3535d9d.apk`.
+- Exact-head CI [46883123202](https://github.com/markleonfreese/Open-Akorn/actions/runs/46883123202) passed Python 3.11/3.13, Android tests, lint and APK packaging. Application source remains `33627c76d3281c4d20cfd637388913c1bae2eca4`; the artifact is a fresh build of the current PR tree, not a new app feature release. CI debug signing is ephemeral; Android install/update and signature continuity remain unverified on an owner device.
+
 ## Shared protocol fixture provenance — 2 Dec 2026 AWST
 
 - Clarified that every valid byte fixture is synthetic and exercises a layout inferred from static APK inspection; none is an observed controller capture. Renamed the synthetic Fahrenheit/Celsius fixtures and relabelled the malformed packed-unit vector from APK-static to `synthetic-invalid`. Python and Kotlin fixture tests now enforce the allowed provenance labels and require valid vectors to be marked synthetic.
