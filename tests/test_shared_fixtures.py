@@ -15,9 +15,17 @@ class SharedFixtureTests(unittest.TestCase):
             rows = list(csv.DictReader(handle))
         self.assertEqual(len(rows), 7)
         self.assertTrue(all(None not in row for row in rows))
+        allowed_provenance = {
+            'synthetic-apk-derived-2.0.8',
+            'community-report',
+            'synthetic-invalid',
+        }
 
         for fixture in rows:
             with self.subTest(fixture=fixture['name']):
+                self.assertIn(fixture['provenance'], allowed_provenance)
+                if fixture['valid'] == 'true':
+                    self.assertEqual('synthetic-apk-derived-2.0.8', fixture['provenance'])
                 payload = bytes.fromhex(fixture['payload_hex'])
                 if fixture['valid'] != 'true':
                     message = 'unresolved native unit' if fixture['name'] == 'legacy_16_byte_ambiguous_rejected' else '.*'

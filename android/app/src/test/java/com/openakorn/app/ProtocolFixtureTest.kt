@@ -23,16 +23,25 @@ class ProtocolFixtureTest {
         rows.forEach { line ->
             val columns = line.split(',')
             val name = columns[0]
+            val provenance = columns[1]
             val transport = columns[2]
             val frameSize = columns[3].toInt()
             val payload = AkornProtocol.fromHex(columns[4])
+            assertEquals(
+                "$name provenance",
+                true,
+                provenance in setOf("synthetic-apk-derived-2.0.8", "community-report", "synthetic-invalid"),
+            )
             if (columns[5] != "true") {
+                assertEquals("$name valid fixture must be synthetic", "synthetic-apk-derived-2.0.8", provenance)
                 assertThrows("$name should be rejected", IllegalArgumentException::class.java) {
                     if (transport == "ble") AkornProtocol.decodeBle(payload)
                     else AkornProtocol.decodeTcp(payload, frameSize)
                 }
                 return@forEach
             }
+
+            assertEquals("$name valid fixture must be synthetic", "synthetic-apk-derived-2.0.8", provenance)
 
             val reading = if (transport == "ble") AkornProtocol.decodeBle(payload)
             else AkornProtocol.decodeTcp(payload, frameSize)
