@@ -83,7 +83,11 @@ class TcpMonitorTest {
         val endpoint = Thread {
             listener.accept().use { connection ->
                 connection.getOutputStream().use {
-                    val invalid = ByteArray(20).also { frame -> frame[5] = 1 }
+                    // Packed status "1232" contains an unsupported native-unit digit (2).
+                    val invalid = ByteArray(20).also { frame ->
+                        frame[16] = 0x12
+                        frame[17] = 0x32
+                    }
                     it.write(invalid)
                 }
             }
