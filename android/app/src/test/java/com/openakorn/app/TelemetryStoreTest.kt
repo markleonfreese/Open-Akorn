@@ -50,4 +50,22 @@ class TelemetryStoreTest {
         assertNull(snapshot.ageSeconds)
         assertNull(snapshot.reading)
     }
+
+    @Test
+    fun diagnosticCountsAndErrorCodesAreSanitized() {
+        val store = TelemetryStore()
+        val reading = AkornProtocol.decodeTcp(
+            AkornProtocol.fromHex("006900e110000045006003e81000100010321100"),
+        )
+        store.publish(reading, "tcp", demo = false, nowMillis = 1_000)
+        store.reject("invalid-status-frame")
+        store.noteReconnect()
+        store.unavailable("/private/192.168.1.50")
+        val snapshot = store.snapshot(2_000)
+        assertEquals(1, snapshot.validFrameCount)
+        assertEquals(1, snapshot.rejectedFrameCount)
+        assertEquals(1, snapshot.reconnectCount)
+        assertEquals("unknown-transport-error", snapshot.lastErrorCode)
+        assertNull(snapshot.reading)
+    }
 }

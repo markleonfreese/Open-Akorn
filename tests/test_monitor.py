@@ -114,10 +114,17 @@ class MonitorTests(unittest.TestCase):
         self.assertEqual(state.get(101)['sample_sequence'], 1)
         state.publish(decode(FRAME, 20), 102)
         self.assertEqual(state.get(102)['sample_sequence'], 2)
+        self.assertEqual(state.get(102)['valid_frame_count'], 2)
+        self.assertEqual(state.get(102)['rejected_frame_count'], 0)
         self.assertEqual(state.get(108)['state'], 'stale')
         self.assertEqual(state.get(108)['sample_sequence'], 2)
+        state.note_reconnect()
+        state.reject('invalid-status-frame')
+        self.assertEqual(state.get(109)['rejected_frame_count'], 1)
+        self.assertEqual(state.get(109)['reconnect_count'], 1)
+        self.assertEqual(state.get(109)['last_error_code'], 'invalid-status-frame')
         state.disconnect()
-        self.assertEqual(state.get(109)['state'], 'disconnected')
+        self.assertEqual(state.get(110)['state'], 'disconnected')
 
 class TransportTests(unittest.TestCase):
     def test_tcp_fragmentation_coalescing_and_reconnect(self):
@@ -181,6 +188,8 @@ class TransportTests(unittest.TestCase):
         self.assertEqual(state.count, 3)
         self.assertEqual(state.value, decode(FRAME, 20))
         self.assertEqual(state.get()['state'], 'disconnected')
+        self.assertEqual(state.get()['reconnect_count'], 1)
+        self.assertEqual(state.get()['valid_frame_count'], 3)
 
 
 class BleTests(unittest.IsolatedAsyncioTestCase):
@@ -199,6 +208,7 @@ class BleTests(unittest.IsolatedAsyncioTestCase):
         with redirect_stdout(output):
             receive_ble_worker('Akorn-test-device', state, stop, retry_delay=0, run_once=run_once)
         self.assertEqual(len(attempts), 2)
+        self.assertEqual(state.get()['reconnect_count'], 1)
         self.assertNotIn('AA:BB:CC:DD:EE:FF', output.getvalue())
         self.assertIn('retrying', output.getvalue())
 
@@ -274,6 +284,8 @@ class BleTests(unittest.IsolatedAsyncioTestCase):
         self.assertIs(calls['characteristic'], characteristic)
         self.assertEqual(state.value, decode(FRAME, 20))
         self.assertEqual(state.get()['state'], 'disconnected')
+        self.assertEqual(state.get()['reconnect_count'], 0)
+        self.assertEqual(state.get()['valid_frame_count'], 1)
         # FakeClient deliberately exposes no write method: this path only subscribes.
 
     async def test_ble_rejects_non_notifying_status_characteristic(self):

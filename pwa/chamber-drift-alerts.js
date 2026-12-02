@@ -4,6 +4,7 @@
   else root.OpenAkornChamberDriftAlerts = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   const DEFAULTS = Object.freeze({ highC: 300, lowC: 60, dwellSeconds: 120, hysteresisC: 5 });
+  const LIVE_ALERTS_PROTOCOL_VALIDATED = false;
 
   function validConfig(config) {
     return Number.isFinite(config?.highC) && config.highC >= 0 && config.highC <= 400 &&
@@ -56,5 +57,5 @@
     };
   }
 
-  return { DEFAULTS, validConfig, createTracker };
+  return { DEFAULTS, LIVE_ALERTS_PROTOCOL_VALIDATED, validConfig, createTracker };
 });

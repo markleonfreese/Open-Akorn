@@ -55,7 +55,7 @@ class TcpMonitorTest {
                     synchronized(values) { values.add(reading) }
                     if (readings.incrementAndGet() == 3) stop.set(true)
                 },
-                onUnavailable = { unavailable.incrementAndGet() },
+                onUnavailable = { _ -> unavailable.incrementAndGet() },
             )
         }
         consumer.start()
@@ -98,7 +98,10 @@ class TcpMonitorTest {
             .run(
                 shouldStop = { false },
                 onReading = { readings.incrementAndGet() },
-                onUnavailable = { unavailable.countDown() },
+                onUnavailable = { errorCode ->
+                    assertEquals("invalid-status-frame", errorCode)
+                    unavailable.countDown()
+                },
             )
         endpoint.join(3_000)
 
@@ -130,7 +133,7 @@ class TcpMonitorTest {
             monitor.run(
                 shouldStop = { stopSignal.count == 0L },
                 onReading = { throw AssertionError("no fixture was sent") },
-                onUnavailable = { unavailable.incrementAndGet() },
+                onUnavailable = { _ -> unavailable.incrementAndGet() },
             )
         }
         consumer.start()
@@ -153,7 +156,7 @@ class TcpMonitorTest {
         monitor.run(
             shouldStop = { false },
             onReading = { throw AssertionError("no status frame should arrive") },
-            onUnavailable = { throw AssertionError("a stopped monitor should not report an error") },
+            onUnavailable = { _ -> throw AssertionError("a stopped monitor should not report an error") },
         )
         try {
             listener.accept().close()

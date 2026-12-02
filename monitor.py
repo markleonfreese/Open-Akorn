@@ -135,9 +135,13 @@ class Snapshot:
         self.timestamp = None
         self.last_seen_at = None
         self.sample_sequence = 0
+        self.valid_frame_count = 0
+        self.rejected_frame_count = 0
+        self.reconnect_count = 0
+        self.last_error_code = None
         self.state = 'waiting'
 
-    def publish(self, value, now=None, wall_now=None):
+    def publish(self, value, now=None, wall_now=None, count_valid=True):
         wall_time = datetime.now(timezone.utc) if wall_now is None else wall_now
         if wall_time.tzinfo is None or wall_time.utcoffset() is None:
             raise ValueError('wall_now must include a timezone')
@@ -147,7 +151,22 @@ class Snapshot:
             self.timestamp = time.monotonic() if now is None else now
             self.last_seen_at = last_seen_at
             self.sample_sequence += 1
+            self.valid_frame_count += bool(count_valid)
+            self.last_error_code = None
             self.state = 'live'
+
+    def reject(self, error_code='invalid-status-frame'):
+        if error_code not in ('invalid-status-frame', 'truncated-status-frame', 'tcp-unavailable', 'tcp-stream-closed', 'ble-unavailable', 'ble-status-stale'):
+            error_code = 'unknown-transport-error'
+        with self.lock:
+            self.rejected_frame_count += error_code in ('invalid-status-frame', 'truncated-status-frame')
+            self.last_error_code = error_code
+            self.value = None
+            self.state = 'unavailable'
+
+    def note_reconnect(self):
+        with self.lock:
+            self.reconnect_count += 1
 
     def disconnect(self):
         with self.lock:
@@ -162,19 +181,34 @@ class Snapshot:
                 age_seconds=age,
                 last_seen_at=self.last_seen_at,
                 sample_sequence=self.sample_sequence,
+                valid_frame_count=self.valid_frame_count,
+                rejected_frame_count=self.rejected_frame_count,
+                reconnect_count=self.reconnect_count,
+                last_error_code=self.last_error_code,
                 reading=self.value if state == 'live' else None,
             )
 
 
 def receive(ip, size, state, stop_event=None, retry_delay=5, port=3333):
+    attempts = 0
     while stop_event is None or not stop_event.is_set():
+        if attempts:
+            state.note_reconnect()
+        attempts += 1
         try:
             with socket.create_connection((ip, port), timeout=5) as sock:
                 with sock.makefile('rb') as stream:
                     for frame in read_frames(stream, size):
                         state.publish(decode(frame, size))
-        except (OSError, EOFError, ValueError) as exc:
-            print('Telemetry unavailable:', exc, flush=True)
+        except EOFError as exc:
+            state.reject('truncated-status-frame' if 'truncated' in str(exc).lower() else 'tcp-stream-closed')
+            print('Telemetry unavailable: TCP status stream closed.', flush=True)
+        except ValueError:
+            state.reject('invalid-status-frame')
+            print('Telemetry unavailable: invalid status frame.', flush=True)
+        except OSError:
+            state.reject('tcp-unavailable')
+            print('Telemetry unavailable: TCP connection failed.', flush=True)
         finally:
             state.disconnect()
         if stop_event is None:
@@ -217,6 +251,7 @@ async def receive_ble(device_name, state, bleak_api=None, scan_timeout=10, statu
                     value = decode_ble_status_notification(bytes(data))
                 except ValueError as exc:
                     print('Ignoring invalid BLE status:', exc, flush=True)
+                    state.reject('invalid-status-frame')
                     return
                 state.publish(value)
                 received.set()
@@ -227,6 +262,7 @@ async def receive_ble(device_name, state, bleak_api=None, scan_timeout=10, statu
                 try:
                     await asyncio.wait_for(received.wait(), timeout=status_timeout)
                 except asyncio.TimeoutError as exc:
+                    state.reject('ble-status-stale')
                     raise OSError('BLE status notifications became stale') from exc
                 received.clear()
     finally:
@@ -236,14 +272,18 @@ async def receive_ble(device_name, state, bleak_api=None, scan_timeout=10, statu
 def receive_ble_worker(device_name, state, stop_event=None, retry_delay=5, run_once=None):
     """Reconnect to the explicitly named BLE status service; never pair or write."""
     once = run_once or (lambda: asyncio.run(receive_ble(device_name, state)))
+    attempts = 0
     while stop_event is None or not stop_event.is_set():
+        if attempts:
+            state.note_reconnect()
+        attempts += 1
         try:
             once()
             print('BLE status connection ended; retrying the read-only connection.', flush=True)
-        except Exception:
+        except Exception as exc:
             # Avoid printing BLE library errors that can contain local device IDs.
             print('BLE telemetry unavailable; retrying after checking device visibility and Bluetooth permissions.', flush=True)
-            state.disconnect()
+            state.reject('ble-status-stale' if str(exc) == 'BLE status notifications became stale' else 'ble-unavailable')
         if stop_event is None:
             time.sleep(retry_delay)
         elif stop_event.wait(retry_delay):
@@ -279,6 +319,10 @@ def api_status(state, demo, source=None):
         'model': 'akorn-auto',
         'source': source or ('demo' if demo else 'tcp'),
         'demo': bool(demo),
+        'protocol_profile': 'apk-2.0.8-20-byte-status',
+        'protocol_validation': 'static-only',
+        'apk_status_word_offset': 16,
+        'community_candidate_status_word_offset': 14,
         **snapshot,
         'reading': reading,
     }
@@ -439,7 +483,7 @@ def main():
                     time.monotonic() - started >= args.demo_disconnect_after):
                 state.disconnect()
                 return
-            state.publish(configured_demo)
+            state.publish(configured_demo, count_valid=False)
             time.sleep(1)
     worker_stop = threading.Event()
     if args.demo:

@@ -1,11 +1,13 @@
 package com.openakorn.app
 
+import java.io.EOFException
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.Socket
+import java.net.SocketTimeoutException
 import java.util.concurrent.atomic.AtomicBoolean
 
-/** One explicit, read-only TCP session. Retry is a user action, never a command replay. */
+/** One explicit read-only TCP attempt. Callers may reconnect; this class has no command path. */
 class TcpMonitor(
     private val privateIpv4: ByteArray,
     private val port: Int = AkornProtocol.TCP_PORT,
@@ -24,7 +26,7 @@ class TcpMonitor(
     fun run(
         shouldStop: () -> Boolean,
         onReading: (TelemetryReading) -> Unit,
-        onUnavailable: () -> Unit,
+        onUnavailable: (String) -> Unit,
     ) {
         if (stopped.get() || shouldStop()) return
         val connection = Socket()
@@ -49,8 +51,15 @@ class TcpMonitor(
                 lastFrameAtNanos = System.nanoTime()
                 onReading(AkornProtocol.decodeTcp(frame, frameSize))
             }
+        } catch (_: IllegalArgumentException) {
+            if (!isStopped(shouldStop)) onUnavailable("invalid-status-frame")
+        } catch (_: SocketTimeoutException) {
+            if (!isStopped(shouldStop)) onUnavailable("tcp-status-stale")
+        } catch (error: EOFException) {
+            val errorCode = if (error.message?.contains("Truncated") == true) "truncated-status-frame" else "tcp-stream-closed"
+            if (!isStopped(shouldStop)) onUnavailable(errorCode)
         } catch (_: Exception) {
-            if (!isStopped(shouldStop)) onUnavailable()
+            if (!isStopped(shouldStop)) onUnavailable("tcp-unavailable")
         } finally {
             try { connection.close() } catch (_: Exception) { }
             if (socket === connection) socket = null

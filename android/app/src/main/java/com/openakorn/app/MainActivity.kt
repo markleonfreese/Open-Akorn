@@ -102,6 +102,7 @@ class MainActivity : Activity() {
     private var bleScanTimeout: Runnable? = null
     private var pendingBleName: String? = null
     private var pendingBleDiscovery = false
+    private var bleConnectionAttempts = 0
     private var demoReading: TelemetryReading? = null
     private var pendingCookSessionCsv: String? = null
     @Volatile private var activeSource = "none"
@@ -243,7 +244,7 @@ class MainActivity : Activity() {
         bindViews()
         probeTargetAlertsEnabled = localPreferences.getBoolean("probe_target_alerts_v1", false)
         probeTargetAlertsButton.setOnClickListener { toggleProbeTargetAlerts() }
-        chamberAlertsEnabled = localPreferences.getBoolean("chamber_alerts_enabled_v1", false)
+        chamberAlertsEnabled = localPreferences.getBoolean("chamber_alerts_enabled_v1", false) && LIVE_CHAMBER_ALERTS_PROTOCOL_VALIDATED
         chamberAlertConfig = loadChamberAlertConfig()
         findViewById<Button>(R.id.chamberAlertsButton).setOnClickListener { promptChamberAlertConfig() }
         findViewById<Button>(R.id.testChamberAlertButton).setOnClickListener { sendChamberAlertTest() }
@@ -462,7 +463,7 @@ class MainActivity : Activity() {
         store.connecting("demo", demo = true)
         val fixture = loadDemoFixture()
         if (fixture == null) {
-            store.invalidate()
+            store.unavailable()
             showDetail(getString(R.string.demo_fixture_unavailable))
             render()
             return
@@ -615,8 +616,11 @@ class MainActivity : Activity() {
         render()
         Thread({
             var retryDelaySeconds = 2L
+            var attempt = 0
             while (!stop.get()) {
                 val retryInSeconds = retryDelaySeconds
+                if (attempt > 0) store.noteReconnect()
+                attempt += 1
                 monitor.run(
                     shouldStop = { stop.get() },
                     onReading = { reading ->
@@ -628,10 +632,11 @@ class MainActivity : Activity() {
                             }
                         }
                     },
-                    onUnavailable = {
+                    onUnavailable = { errorCode ->
                         handler.post {
                             if (stop.get() || activeSource != "tcp" || !sessionGate.isCurrent(session)) return@post
-                            store.disconnect("tcp", demo = false)
+                            if (errorCode in setOf("invalid-status-frame", "truncated-status-frame")) store.reject(errorCode)
+                            else store.unavailable(errorCode)
                             showDetail(getString(R.string.tcp_connection_lost_retrying, retryInSeconds))
                             render()
                         }
@@ -789,6 +794,8 @@ class MainActivity : Activity() {
         temperatureHistory.clear()
         activeSource = "ble"
         val session = sessionGate.start()
+        if (bleConnectionAttempts > 0) store.noteReconnect()
+        bleConnectionAttempts += 1
         store.connecting("ble")
         showDetail("Connecting to $name for read-only status. No pairing or provisioning is performed.")
         render()
@@ -801,6 +808,8 @@ class MainActivity : Activity() {
         temperatureHistory.clear()
         activeSource = "ble"
         val session = sessionGate.start()
+        if (bleConnectionAttempts > 0) store.noteReconnect()
+        bleConnectionAttempts += 1
         store.connecting("ble")
         showDetail("Scanning briefly for the exact device name. No pairing or provisioning is performed.")
         render()
@@ -919,7 +928,7 @@ class MainActivity : Activity() {
         } catch (_: IllegalArgumentException) {
             handler.post {
                 if (isCurrentGatt(gatt)) {
-                    store.invalidate()
+                    store.reject("invalid-status-frame")
                     showDetail("An invalid status notification arrived; the previous reading was cleared.")
                     render()
                 }
@@ -1078,7 +1087,7 @@ class MainActivity : Activity() {
         } else {
             probeTargetAlertTracker.breakContinuity()
         }
-        if (chamberAlertsEnabled && ChamberDriftNotifications.canPost(this) &&
+        if (LIVE_CHAMBER_ALERTS_PROTOCOL_VALIDATED && chamberAlertsEnabled && ChamberDriftNotifications.canPost(this) &&
             snapshot.state == LinkState.LIVE && !snapshot.demo && snapshot.reading != null &&
             snapshot.source in setOf("tcp", "ble")
         ) {
@@ -1352,6 +1361,7 @@ class MainActivity : Activity() {
         val enabled = CheckBox(this).apply {
             text = getString(R.string.chamber_alert_enabled)
             isChecked = chamberAlertsEnabled
+            isEnabled = LIVE_CHAMBER_ALERTS_PROTOCOL_VALIDATED
         }
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -1386,8 +1396,9 @@ class MainActivity : Activity() {
                     .putFloat("chamber_hysteresis_c_v1", candidate.hysteresisC.toFloat())
                     .apply()
                 chamberDriftAlertTracker.reset()
-                if (!enabled.isChecked) {
+                if (!enabled.isChecked || !LIVE_CHAMBER_ALERTS_PROTOCOL_VALIDATED) {
                     setChamberAlertsEnabled(false)
+                    if (!LIVE_CHAMBER_ALERTS_PROTOCOL_VALIDATED) showDetail(getString(R.string.chamber_alert_validation_pending))
                 } else if (ChamberDriftNotifications.canPost(this)) {
                     setChamberAlertsEnabled(true)
                 } else if (Build.VERSION.SDK_INT >= 33 &&
@@ -1436,14 +1447,26 @@ class MainActivity : Activity() {
         } catch (_: Exception) { "unknown" }
         val nativeUnit = snapshot.reading?.nativeUnit?.takeIf { it == "celsius" || it == "fahrenheit" } ?: "unknown"
         val age = snapshot.ageSeconds?.takeIf { it.isFinite() }?.let { "%.1f s".format(Locale.ROOT, it) } ?: "unknown"
+        val lastSeen = snapshot.ageSeconds?.takeIf { it.isFinite() }?.let {
+            DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.MEDIUM).format(Date(System.currentTimeMillis() - (it * 1_000).toLong()))
+        } ?: "unknown"
         val report = listOf(
             "Open-Akorn connection diagnostics",
             "App version: $version",
             "Android API: ${Build.VERSION.SDK_INT}",
             "Connection: ${snapshot.source}",
+            "Profile: device-local selection; endpoint redacted",
             "Status: ${snapshot.state.wireValue}",
             "Reading age: $age",
+            "Last seen: $lastSeen",
             "Controller unit: $nativeUnit",
+            "Valid frames: ${snapshot.validFrameCount}",
+            "Rejected frames: ${snapshot.rejectedFrameCount}",
+            "Reconnects: ${snapshot.reconnectCount}",
+            "Last error: ${snapshot.lastErrorCode ?: "none"}",
+            "Protocol profile: APK 2.0.8-derived 20-byte status; validation static only",
+            "Disputed status word: APK bytes 16–17 vs community candidate bytes 14–15; alarm/fan remain unknown",
+            "Fixture provenance: ${if (snapshot.demo) "shared synthetic fixture" else "candidate live transport; not physically verified"}",
             "Mode: ${if (snapshot.demo) "simulation" else "read-only monitor"}",
             "Protocol: local TCP/BLE status only; writes disabled",
         ).joinToString("\n")

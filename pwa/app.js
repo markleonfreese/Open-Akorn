@@ -44,7 +44,10 @@ let chamberAlertConfig = { ...window.OpenAkornChamberDriftAlerts.DEFAULTS, enabl
 let lastChamberSampleSequence = null;
 try {
   const saved = JSON.parse(localStorage?.getItem('open-akorn-chamber-alerts-v1') || 'null');
-  if (window.OpenAkornChamberDriftAlerts.validConfig(saved)) chamberAlertConfig = { ...saved, enabled: saved.enabled === true };
+  if (window.OpenAkornChamberDriftAlerts.validConfig(saved)) chamberAlertConfig = {
+    ...saved,
+    enabled: saved.enabled === true && window.OpenAkornChamberDriftAlerts.LIVE_ALERTS_PROTOCOL_VALIDATED,
+  };
 } catch (_error) {}
 try {
   if (['celsius', 'fahrenheit'].includes(localStorage?.getItem(`open-akorn-display-unit-v1:${location.origin}`))) {
@@ -68,13 +71,28 @@ function sanitisedDiagnostics(payload) {
   const states = ['waiting', 'connecting', 'live', 'stale', 'disconnected', 'unavailable'];
   const sources = ['tcp', 'ble', 'demo', 'none'];
   const nativeUnits = ['celsius', 'fahrenheit'];
+  const errors = ['invalid-status-frame', 'truncated-status-frame', 'tcp-unavailable', 'tcp-stream-closed', 'ble-unavailable', 'ble-status-stale', 'unknown-transport-error'];
+  const count = (value) => Number.isSafeInteger(value) && value >= 0 ? value : 'unknown';
+  const lastSeen = typeof payload?.last_seen_at === 'string' && Number.isFinite(Date.parse(payload.last_seen_at))
+    ? new Date(payload.last_seen_at).toISOString()
+    : 'unknown';
   return [
     'Open-Akorn connection diagnostics',
     'Schema: 2',
     `Connection: ${sources.includes(payload?.source) ? payload.source : 'unknown'}`,
+    'Profile: local gateway only; endpoint redacted',
     `Status: ${states.includes(payload?.state) ? payload.state : 'unknown'}`,
     `Reading age: ${Number.isFinite(payload?.age_seconds) ? `${payload.age_seconds.toFixed(1)} s` : 'unknown'}`,
+    `Last seen: ${lastSeen}`,
     `Controller unit: ${nativeUnits.includes(payload?.reading?.native_unit) ? payload.reading.native_unit : 'unknown'}`,
+    `Valid frames: ${count(payload?.valid_frame_count)}`,
+    `Rejected frames: ${count(payload?.rejected_frame_count)}`,
+    `Reconnects: ${count(payload?.reconnect_count)}`,
+    `Last error: ${errors.includes(payload?.last_error_code) ? payload.last_error_code : 'none or unknown'}`,
+    `Protocol profile: ${payload?.protocol_profile === 'apk-2.0.8-20-byte-status' ? payload.protocol_profile : 'unknown'}`,
+    `Evidence: ${payload?.protocol_validation === 'static-only' ? 'static only; physical validation pending' : 'unknown'}`,
+    'Disputed status word: APK bytes 16–17 vs community candidate bytes 14–15; do not infer alarm/fan',
+    `Fixture: ${payload?.demo === true ? 'synthetic; no physical reading' : 'real transport candidate; hardware not verified'}`,
     `Mode: ${payload?.demo === true ? 'simulation' : 'read-only monitor'}`,
     'Transport: local TCP/BLE status only; writes disabled',
     'Sanitisation: grill addresses and Bluetooth names are excluded',
@@ -157,7 +175,8 @@ function notifyChamberDrift(event) {
 }
 
 function updateChamberDriftAlerts(payload) {
-  const live = chamberAlertConfig.enabled && payload?.state === 'live' && payload?.demo !== true &&
+  const live = window.OpenAkornChamberDriftAlerts.LIVE_ALERTS_PROTOCOL_VALIDATED &&
+    chamberAlertConfig.enabled && payload?.state === 'live' && payload?.demo !== true &&
     document.visibilityState === 'visible' && ['tcp', 'ble'].includes(payload?.source) &&
     Number.isFinite(payload?.age_seconds) && payload.age_seconds <= 5 && payload?.reading;
   const sampleAt = Number.isSafeInteger(payload?.sample_sequence) ? Date.now() : NaN;
@@ -179,9 +198,12 @@ function renderChamberAlertConfig() {
   document.querySelector('#chamberDwellSeconds').value = String(chamberAlertConfig.dwellSeconds);
   document.querySelector('#chamberHysteresisC').value = String(chamberAlertConfig.hysteresisC);
   chamberAlertEnabledInput.checked = chamberAlertConfig.enabled;
-  chamberAlertStatus.textContent = chamberAlertConfig.enabled
-    ? 'Enabled while this page is open, visible and receiving fresh real readings.'
-    : 'Alerts are off.';
+  chamberAlertEnabledInput.disabled = !window.OpenAkornChamberDriftAlerts.LIVE_ALERTS_PROTOCOL_VALIDATED;
+  chamberAlertStatus.textContent = !window.OpenAkornChamberDriftAlerts.LIVE_ALERTS_PROTOCOL_VALIDATED
+    ? 'Live chamber notices are locked until physical protocol validation. Test notification remains available.'
+    : chamberAlertConfig.enabled
+      ? 'Enabled while this page is open, visible and receiving fresh real readings.'
+      : 'Alerts are off.';
 }
 
 function setReading(currentId, targetId, probe) {
@@ -528,7 +550,7 @@ chamberAlertForm.addEventListener('submit', async (event) => {
     chamberAlertStatus.textContent = 'Choose valid thresholds with at least 1 °C between them and hysteresis that leaves a rearm band.';
     return;
   }
-  candidate.enabled = chamberAlertEnabledInput.checked;
+  candidate.enabled = chamberAlertEnabledInput.checked && window.OpenAkornChamberDriftAlerts.LIVE_ALERTS_PROTOCOL_VALIDATED;
   if (candidate.enabled && typeof Notification !== 'undefined' && Notification.permission === 'default') {
     try { await Notification.requestPermission(); } catch (_error) {}
   }

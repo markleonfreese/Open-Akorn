@@ -42,7 +42,7 @@ class PwaTests(unittest.TestCase):
         self.assertIn('Graphs, session history and Home Assistant use Celsius', html)
         self.assertIn("localStorage?.getItem(`open-akorn-display-unit-v1:${location.origin}`)", script)
         self.assertIn('valueC * 9 / 5 + 32', script)
-        self.assertIn("'open-akorn-shell-v13'", worker)
+        self.assertIn("'open-akorn-shell-v14'", worker)
         self.assertIn("localStorage?.getItem('open-akorn-chamber-alerts-v1')", script)
         self.assertIn("const summary = ['pit', 'probe1', 'probe2']", script)
 
@@ -63,6 +63,11 @@ class PwaTests(unittest.TestCase):
         self.assertFalse(payload['demo'])
         self.assertIsNone(payload['reading'])
         self.assertEqual(payload['sample_sequence'], 0)
+        self.assertEqual(payload['valid_frame_count'], 0)
+        self.assertEqual(payload['rejected_frame_count'], 0)
+        self.assertEqual(payload['reconnect_count'], 0)
+        self.assertEqual(payload['protocol_profile'], 'apk-2.0.8-20-byte-status')
+        self.assertEqual(payload['protocol_validation'], 'static-only')
 
     def test_chamber_alert_controls_require_real_fresh_samples_and_are_non_controlling(self):
         root = Path(__file__).resolve().parents[1]
@@ -76,6 +81,8 @@ class PwaTests(unittest.TestCase):
         self.assertIn("payload.age_seconds <= 5", script)
         self.assertIn("['tcp', 'ble'].includes(payload?.source)", script)
         self.assertIn("localStorage?.getItem('open-akorn-chamber-alerts-v1')", script)
+        self.assertIn('LIVE_ALERTS_PROTOCOL_VALIDATED = false', tracker)
+        self.assertIn('Live chamber notices are locked until physical protocol validation', script)
         self.assertIn('sampleAt - highStartedAt >= config.dwellSeconds * 1000', tracker)
         self.assertIsNone(re.search(r'fetch\([^)]*(command|setTemp|fan|timer)', script, re.IGNORECASE))
 
@@ -86,6 +93,9 @@ class PwaTests(unittest.TestCase):
         self.assertIn('id="copyDiagnostics"', html)
         self.assertIn('navigator.clipboard.writeText(sanitisedDiagnostics(latestStatusPayload))', script)
         self.assertIn('grill addresses and Bluetooth names are excluded', script)
+        self.assertIn('Valid frames: ${count(payload?.valid_frame_count)}', script)
+        self.assertIn('Rejected frames: ${count(payload?.rejected_frame_count)}', script)
+        self.assertIn('Reconnects: ${count(payload?.reconnect_count)}', script)
         self.assertIn('Connection: ${sources.includes(payload?.source)', script)
         self.assertNotRegex(script, r'\b(?:ipInput|bleNameInput|BluetoothDevice\.address)\b.*diagnostic')
 

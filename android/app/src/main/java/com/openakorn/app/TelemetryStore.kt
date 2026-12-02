@@ -17,6 +17,10 @@ data class StatusEnvelope(
     val state: LinkState = LinkState.WAITING,
     val ageSeconds: Double? = null,
     val sampleAtMillis: Long? = null,
+    val validFrameCount: Int = 0,
+    val rejectedFrameCount: Int = 0,
+    val reconnectCount: Int = 0,
+    val lastErrorCode: String? = null,
     val reading: TelemetryReading? = null,
 )
 
@@ -26,6 +30,10 @@ class TelemetryStore(private val freshnessMillis: Long = 5_000L) {
     private var state = LinkState.WAITING
     private var reading: TelemetryReading? = null
     private var lastSampleAt: Long? = null
+    private var validFrameCount = 0
+    private var rejectedFrameCount = 0
+    private var reconnectCount = 0
+    private var lastErrorCode: String? = null
 
     @Synchronized
     fun connecting(source: String, demo: Boolean = false) {
@@ -42,13 +50,33 @@ class TelemetryStore(private val freshnessMillis: Long = 5_000L) {
         this.demo = demo
         reading = value
         lastSampleAt = nowMillis
+        if (!demo && source in setOf("tcp", "ble")) validFrameCount += 1
+        lastErrorCode = null
         state = LinkState.LIVE
     }
 
     @Synchronized
-    fun invalidate() {
+    fun reject(errorCode: String) {
+        val safeCode = errorCode.takeIf { it in SAFE_ERROR_CODES } ?: "unknown-transport-error"
+        rejectedFrameCount += if (safeCode in setOf("invalid-status-frame", "truncated-status-frame")) 1 else 0
+        lastErrorCode = safeCode
+        clearReading()
+    }
+
+    @Synchronized
+    fun unavailable(errorCode: String? = null) {
+        lastErrorCode = errorCode?.takeIf { it in SAFE_ERROR_CODES } ?: errorCode?.let { "unknown-transport-error" } ?: lastErrorCode
+        clearReading()
+    }
+
+    private fun clearReading() {
         reading = null
         state = LinkState.UNAVAILABLE
+    }
+
+    @Synchronized
+    fun noteReconnect() {
+        reconnectCount += 1
     }
 
     @Synchronized
@@ -69,7 +97,18 @@ class TelemetryStore(private val freshnessMillis: Long = 5_000L) {
             state = if (stale) LinkState.STALE else state,
             ageSeconds = age,
             sampleAtMillis = lastSampleAt,
+            validFrameCount = validFrameCount,
+            rejectedFrameCount = rejectedFrameCount,
+            reconnectCount = reconnectCount,
+            lastErrorCode = lastErrorCode,
             reading = reading.takeUnless { stale || state != LinkState.LIVE },
+        )
+    }
+
+    private companion object {
+        val SAFE_ERROR_CODES = setOf(
+            "tcp-unavailable", "tcp-stream-closed", "tcp-status-stale",
+            "ble-unavailable", "ble-status-stale", "invalid-status-frame", "truncated-status-frame",
         )
     }
 }

@@ -67,7 +67,8 @@
     <string name="probe_target_notification_title">Probe %1$d reached target</string>
     <string name="probe_target_notification_body">Reported target %1$.1f %2$s reached. Check the food with a separate thermometer; this is not a food-safety alert.</string>
     <string name="chamber_alert_title">Chamber drift alerts</string>
-    <string name="chamber_alert_help">Optional local notice after the chamber stays beyond your range. Fresh real readings only. Not a safety alarm and does not control the grill.</string>
+    <string name="chamber_alert_help">Prepare high/low ranges here. Live chamber notices remain disabled until physical protocol validation. Test notification is available separately.</string>
+    <string name="chamber_alert_validation_pending">Live chamber notices stay disabled until physical protocol validation. Test notification is still available.</string>
     <string name="configure_chamber_alerts">Configure high/low range</string>
     <string name="test_chamber_notification">Send test notification</string>
     <string name="chamber_alert_dialog_title">Chamber drift range (°C)</string>

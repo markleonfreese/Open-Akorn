@@ -47,4 +47,8 @@ class ChamberDriftAlertTrackerTest {
         val invalid = config.copy(lowC = 99.5, highC = 100.0, hysteresisC = 10.0)
         assertTrue(tracker.update(110.0, 1_000, 40_000, invalid).isEmpty())
     }
+
+    @Test fun liveAlertsRemainGatedUntilPhysicalProtocolValidation() {
+        assertEquals(false, LIVE_CHAMBER_ALERTS_PROTOCOL_VALIDATED)
+    }
 }

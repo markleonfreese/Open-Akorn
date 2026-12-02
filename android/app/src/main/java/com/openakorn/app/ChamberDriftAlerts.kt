@@ -11,6 +11,9 @@ data class ChamberAlertConfig(
         highC - hysteresisC > lowC && lowC + hysteresisC < highC
 }
 
+/** Live alerts stay gated until physical unit/profile semantics pass the owner cold-grill check. */
+const val LIVE_CHAMBER_ALERTS_PROTOCOL_VALIDATED = false
+
 data class ChamberDriftEvent(val direction: Direction, val thresholdC: Double)
 
 enum class Direction { HIGH, LOW }
