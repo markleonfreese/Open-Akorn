@@ -4,6 +4,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.nio.charset.StandardCharsets
+import java.util.Base64
 
 class GrillProfilesTest {
     @Test
@@ -27,6 +29,20 @@ class GrillProfilesTest {
 
         assertEquals(1, GrillProfileCodec.decode(encoded).size)
         assertEquals("First", GrillProfileCodec.decode(encoded).single().name)
+    }
+
+    @Test
+    fun legacyProfileRecordsGetDeterministicIdsAndUpgradeOnWrite() {
+        val legacy = listOf("Back patio", "wifi", "192.168.1.50")
+            .joinToString("|") { value ->
+                Base64.getUrlEncoder().withoutPadding()
+                    .encodeToString(value.toByteArray(StandardCharsets.UTF_8))
+            }
+
+        val firstRead = GrillProfileCodec.decode(legacy).single()
+        val secondRead = GrillProfileCodec.decode(legacy).single()
+        assertEquals(firstRead.id, secondRead.id)
+        assertEquals(firstRead, GrillProfileCodec.decode(GrillProfileCodec.encode(listOf(firstRead))).single())
     }
 
     @Test

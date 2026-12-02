@@ -18,7 +18,7 @@ enum class DisplayUnit(val key: String, val label: String, val suffix: String) {
     }
 }
 
-/** Per-connection display choices are local only; canonical telemetry remains Celsius. */
+/** Per-grill display choices are local only; canonical telemetry remains Celsius. */
 class DisplayUnitPreferences(private val preferences: SharedPreferences) {
     fun get(connectionKey: String): DisplayUnit =
         DisplayUnit.fromKey(preferences.getString(connectionKey, null))
@@ -27,9 +27,41 @@ class DisplayUnitPreferences(private val preferences: SharedPreferences) {
         preferences.edit().putString(connectionKey, unit.key).apply()
     }
 
+    /** Move an older endpoint-keyed choice onto a saved grill's stable local profile ID. */
+    fun migrateConnectionPreference(transport: String, endpoint: String, profileId: String) {
+        val profileKey = profileKey(profileId)
+        if (preferences.contains(profileKey)) return
+        val previous = migrationValue(null, preferences.getString(connectionKey(transport, endpoint), null))
+            ?: return
+        preferences.edit().putString(profileKey, previous).apply()
+    }
+
     companion object {
+        fun profileKey(profileId: String): String = hashedKey("profile\u0000$profileId")
+
+        fun savedProfileForConnection(
+            transport: GrillProfileTransport,
+            endpoint: String,
+            profiles: List<GrillProfile>,
+        ): GrillProfile? {
+            val requestedKey = connectionKey(transport.protocolKey(), endpoint.trim())
+            return profiles.firstOrNull { profile ->
+                profile.transport == transport &&
+                    connectionKey(transport.protocolKey(), profile.endpoint) == requestedKey
+            }
+        }
+
+        fun migrationValue(profileValue: String?, connectionValue: String?): String? =
+            listOf(profileValue, connectionValue).firstOrNull {
+                it == DisplayUnit.CELSIUS.key || it == DisplayUnit.FAHRENHEIT.key
+            }
+
         fun connectionKey(transport: String, endpoint: String): String {
-            val input = "$transport\u0000$endpoint".toByteArray(StandardCharsets.UTF_8)
+            return hashedKey("$transport\u0000$endpoint")
+        }
+
+        private fun hashedKey(value: String): String {
+            val input = value.toByteArray(StandardCharsets.UTF_8)
             val digest = MessageDigest.getInstance("SHA-256").digest(input)
                 .joinToString("") { "%02x".format(it) }
             return "display_unit_$digest"

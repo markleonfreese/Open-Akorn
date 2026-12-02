@@ -525,6 +525,10 @@ class MainActivity : Activity() {
             .setPositiveButton(android.R.string.ok) { _, _ ->
                 val profile = candidate.copy(name = nameInput.text.toString().trim())
                 if (grillProfiles.add(profile)) {
+                    displayUnits.migrateConnectionPreference(transport.protocolKey(), endpoint, profile.id)
+                    if (activeSource == transport.protocolKey() && currentEndpoint(transport) == endpoint) {
+                        displayConnectionKey = DisplayUnitPreferences.profileKey(profile.id)
+                    }
                     Toast.makeText(this, R.string.profile_saved, Toast.LENGTH_SHORT).show()
                 } else {
                     Toast.makeText(this, R.string.profile_not_saved, Toast.LENGTH_LONG).show()
@@ -598,12 +602,15 @@ class MainActivity : Activity() {
                 ipInput.text.clear()
             }
         }
+        displayUnits.migrateConnectionPreference(profile.transport.protocolKey(), profile.endpoint, profile.id)
+        displayConnectionKey = DisplayUnitPreferences.profileKey(profile.id)
+        render()
         showDetail(getString(R.string.profile_loaded, profile.name))
     }
 
     private fun startTcp(address: ByteArray) {
         stopTransportOnly()
-        displayConnectionKey = DisplayUnitPreferences.connectionKey("tcp", ipInput.text.toString().trim())
+        displayConnectionKey = displayPreferenceKey(GrillProfileTransport.WIFI_TCP, ipInput.text.toString().trim())
         temperatureHistory.clear()
         activeSource = "tcp"
         val session = sessionGate.start()
@@ -791,6 +798,7 @@ class MainActivity : Activity() {
             return
         }
         stopTransportOnly()
+        displayConnectionKey = displayPreferenceKey(GrillProfileTransport.BLUETOOTH, name)
         temperatureHistory.clear()
         activeSource = "ble"
         val session = sessionGate.start()
@@ -804,7 +812,7 @@ class MainActivity : Activity() {
 
     private fun startBle(name: String) {
         stopTransportOnly()
-        displayConnectionKey = DisplayUnitPreferences.connectionKey("ble", name)
+        displayConnectionKey = displayPreferenceKey(GrillProfileTransport.BLUETOOTH, name)
         temperatureHistory.clear()
         activeSource = "ble"
         val session = sessionGate.start()
@@ -858,6 +866,22 @@ class MainActivity : Activity() {
             showDetail("Bluetooth scanning could not start.")
         }
         render()
+    }
+
+    private fun displayPreferenceKey(transport: GrillProfileTransport, endpoint: String): String {
+        val trimmedEndpoint = endpoint.trim()
+        val savedProfile = DisplayUnitPreferences.savedProfileForConnection(
+            transport,
+            trimmedEndpoint,
+            grillProfiles.all(),
+        ) ?: return DisplayUnitPreferences.connectionKey(transport.protocolKey(), trimmedEndpoint)
+        displayUnits.migrateConnectionPreference(transport.protocolKey(), trimmedEndpoint, savedProfile.id)
+        return DisplayUnitPreferences.profileKey(savedProfile.id)
+    }
+
+    private fun currentEndpoint(transport: GrillProfileTransport): String = when (transport) {
+        GrillProfileTransport.WIFI_TCP -> ipInput.text.toString().trim()
+        GrillProfileTransport.BLUETOOTH -> bleNameInput.text.toString().trim()
     }
 
     private fun createBleScanCallback(session: Long, wantedName: String): ScanCallback = object : ScanCallback() {

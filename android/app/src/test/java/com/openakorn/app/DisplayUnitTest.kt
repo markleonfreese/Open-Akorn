@@ -27,4 +27,45 @@ class DisplayUnitTest {
         assertNotEquals(tcp, DisplayUnitPreferences.connectionKey("ble", "192.168.1.50"))
         assertTrue(tcp.matches(Regex("display_unit_[0-9a-f]{64}")))
     }
+
+    @Test
+    fun savedGrillPreferenceKeyFollowsProfileIdentityWhenEndpointChanges() {
+        val saved = GrillProfile("Deck", GrillProfileTransport.WIFI_TCP, "192.168.1.50")
+        val oldKey = DisplayUnitPreferences.profileKey(saved.id)
+        val movedEndpoint = saved.copy(endpoint = "192.168.1.51")
+        val otherGrill = GrillProfile("Garage", GrillProfileTransport.WIFI_TCP, "192.168.1.50")
+
+        assertEquals(oldKey, DisplayUnitPreferences.profileKey(movedEndpoint.id))
+        assertNotEquals(oldKey, DisplayUnitPreferences.profileKey(otherGrill.id))
+        assertTrue(oldKey.matches(Regex("display_unit_[0-9a-f]{64}")))
+    }
+
+    @Test
+    fun savedConnectionResolvesToItsProfileKeyAndUnsavedConnectionUsesEndpointKey() {
+        val profile = GrillProfile("Deck", GrillProfileTransport.BLUETOOTH, "Akorn-12AB")
+
+        assertEquals(
+            profile,
+            DisplayUnitPreferences.savedProfileForConnection(
+                GrillProfileTransport.BLUETOOTH,
+                "Akorn-12AB",
+                listOf(profile),
+            ),
+        )
+        assertEquals(
+            null as GrillProfile?,
+            DisplayUnitPreferences.savedProfileForConnection(
+                GrillProfileTransport.BLUETOOTH,
+                "Akorn-9999",
+                listOf(profile),
+            ),
+        )
+    }
+
+    @Test
+    fun savedProfileMigrationKeepsExistingChoiceAndRejectsInvalidLegacyValue() {
+        assertEquals("f", DisplayUnitPreferences.migrationValue(null, "f"))
+        assertEquals("c", DisplayUnitPreferences.migrationValue("c", "f"))
+        assertEquals(null as String?, DisplayUnitPreferences.migrationValue(null, "unknown"))
+    }
 }
