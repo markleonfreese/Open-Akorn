@@ -1,5 +1,10 @@
 # Verification — 28 Nov 2026 AWST
 
+## Owner-managed debug signing preparation — 3 Dec 2026 AWST
+
+- Added `scripts/build-owner-debug.sh` to collect the owner keystore path, alias and passwords interactively, with password echo disabled, and pass all four existing Gradle signing inputs for one local build. The owner guide now documents one-time JKS creation outside the repo, restrictive local file permissions, backup and the one-time migration caveat from an ephemeral CI signature.
+- `bash -n scripts/build-owner-debug.sh` and `git diff --check` passed. No signing key was generated, no password was stored, no repository secret was configured and no owner-signed APK was built; local Java/Android SDK are unavailable. Stable signature continuity remains unverified until the owner uses one keystore for installation and subsequent builds.
+
 ## Exact-head owner APK 0.1.3 — 2 Dec 2026 AWST
 
 - Downloaded the artifact from exact PR head `3535d9d8a4b46392b291d72f819ddc3772d6c05d` and verified ZIP integrity. Package metadata from the current Gradle configuration: `com.openakorn.app`, version `0.1.3`/code 4, minSdk 29. APK size: 2,927,848 bytes; SHA-256 `f0c65f93389c4571102ecb65d3cbb31f8cd3eafbb842ee762aa23dffc25381cd`. Local copy: `/Users/markfreese/Downloads/Open-Akorn-debug-0.1.3-3535d9d.apk`.

@@ -50,7 +50,20 @@ To save a grill on this device, enter its private Wi-Fi IP or Bluetooth advertis
 
 To build the latest PR source locally, install JDK 17+ and Android SDK Platform 36, accept that platform's SDK licence in the SDK Manager, then build and run fixture tests. On this Mac, Gradle cannot start because no Java runtime is available. `ANDROID_HOME` and `ANDROID_SDK_ROOT` are unset and the standard Android SDK path is absent; use hosted PR CI for Android build validation until JDK and SDK are installed.
 
-For repeat installs that preserve app data, build all owner previews with the same owner-managed signing keystore. The Gradle debug build accepts `OPEN_AKORN_DEBUG_STORE_FILE`, `OPEN_AKORN_DEBUG_STORE_PASSWORD`, `OPEN_AKORN_DEBUG_KEY_ALIAS` and `OPEN_AKORN_DEBUG_KEY_PASSWORD` from the environment; provide all four or none. Keep the keystore outside the repository, protect and back it up yourself, and never commit its passwords. When these variables are absent, Gradle and GitHub CI use their normal per-machine/ephemeral debug key. No stable key is configured in this project or GitHub, so a one-time uninstall may be needed to move from the current CI preview to an owner-signed preview; that uninstall removes app-private sessions and preferences. After the owner-signed build is installed, reuse that same keystore for future builds to allow in-place updates. GitHub artifacts will remain ephemeral until an owner deliberately configures protected CI secrets.
+For repeat installs that preserve app data, use the same owner-managed signing keystore for every owner build. Create it once outside the repository (macOS/Linux example; `keytool` prompts for the passwords and certificate identity):
+
+```sh
+mkdir -p "$HOME/.config/open-akorn"
+chmod 700 "$HOME/.config/open-akorn"
+keytool -genkeypair -v \
+  -keystore "$HOME/.config/open-akorn/owner-debug.jks" -storetype JKS \
+  -alias open-akorn-debug -keyalg RSA -keysize 2048 -validity 10000
+chmod 600 "$HOME/.config/open-akorn/owner-debug.jks"
+```
+
+Back up the keystore securely; losing it prevents future in-place updates. To build locally, install JDK 17+ and Android SDK Platform 36, then run `scripts/build-owner-debug.sh`. It asks for the keystore path, alias and passwords interactively, hides password input, and passes them to Gradle only for that build. Do not put passwords in shell history or commit them. The equivalent Gradle inputs are `OPEN_AKORN_DEBUG_STORE_FILE`, `OPEN_AKORN_DEBUG_STORE_PASSWORD`, `OPEN_AKORN_DEBUG_KEY_ALIAS` and `OPEN_AKORN_DEBUG_KEY_PASSWORD`; Gradle requires all four or none.
+
+When no owner key is configured, Gradle and GitHub CI use per-machine or ephemeral debug keys. No stable key is configured in this project or GitHub. Moving from the current CI preview to the owner-signed build may require one uninstall, which erases app-private sessions and preferences. After that one-time migration, use the same keystore for future builds to permit in-place updates. CI artifacts remain ephemeral unless an owner deliberately configures protected CI secrets.
 
 ```sh
 cd android
