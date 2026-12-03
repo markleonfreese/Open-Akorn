@@ -5,6 +5,11 @@
 - Added `scripts/build-owner-debug.sh` to collect the owner keystore path, alias and passwords interactively, with password echo disabled, and pass all four existing Gradle signing inputs for one local build. The owner guide now documents one-time JKS creation outside the repo, restrictive local file permissions, backup and the one-time migration caveat from an ephemeral CI signature.
 - `bash -n scripts/build-owner-debug.sh` and helper smoke tests passed; fake Java/Gradle checks cover JDK 17 preflight, relative and `~/` keystore paths, all four signing inputs and hidden password output. `git diff --check` passed. No signing key was generated, no password was stored, no repository secret was configured and no owner-signed APK was built; local Java/Android SDK are unavailable. Stable signature continuity remains unverified until the owner uses one keystore for installation and subsequent builds.
 
+## Exact-head owner APK 0.1.3 — 3 Dec 2026 AWST
+
+- Downloaded the APK artifact from exact PR head `1df481f9cbc7213c26acc77b0a3dbec320b85af5`, CI run [47012981770](https://github.com/markleonfreese/Open-Akorn/actions/runs/47012981770). Package `com.openakorn.app`, version `0.1.3`/code 4, minSdk 29; size 2,927,848 bytes; SHA-256 `c71b35febb361c84f593906f05cbff478d2ed32cf23e25ef351c6720d5dafd7b`. `unzip -t` passed. Local copy: `/Users/markfreese/Downloads/Open-Akorn-debug-0.1.3-1df481f.apk`.
+- Exact-head CI passed Python 3.11/3.13, Android tests, lint and APK packaging. The artifact uses ephemeral CI debug signing. The owner-managed signing script is tested, but no keystore was created and this APK is not signed with an owner key; install/update compatibility and owner-device behavior remain unverified. See [owner-quickstart.md](owner-quickstart.md) for the signature-conflict/data-loss warning and persistent-key workflow.
+
 ## Exact-head owner APK 0.1.3 — 2 Dec 2026 AWST
 
 - Downloaded the artifact from exact PR head `3535d9d8a4b46392b291d72f819ddc3772d6c05d` and verified ZIP integrity. Package metadata from the current Gradle configuration: `com.openakorn.app`, version `0.1.3`/code 4, minSdk 29. APK size: 2,927,848 bytes; SHA-256 `f0c65f93389c4571102ecb65d3cbb31f8cd3eafbb842ee762aa23dffc25381cd`. Local copy: `/Users/markfreese/Downloads/Open-Akorn-debug-0.1.3-3535d9d.apk`.
