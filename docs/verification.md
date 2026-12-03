@@ -3,7 +3,7 @@
 ## Owner-managed debug signing preparation — 3 Dec 2026 AWST
 
 - Added `scripts/build-owner-debug.sh` to collect the owner keystore path, alias and passwords interactively, with password echo disabled, and pass all four existing Gradle signing inputs for one local build. The owner guide now documents one-time JKS creation outside the repo, restrictive local file permissions, backup and the one-time migration caveat from an ephemeral CI signature.
-- `bash -n scripts/build-owner-debug.sh` and the helper smoke test passed; the test uses a synthetic dummy file plus fake Java/Gradle commands to check relative-path resolution, all four signing inputs and hidden password output. `git diff --check` passed. No signing key was generated, no password was stored, no repository secret was configured and no owner-signed APK was built; local Java/Android SDK are unavailable. Stable signature continuity remains unverified until the owner uses one keystore for installation and subsequent builds.
+- `bash -n scripts/build-owner-debug.sh` and helper smoke tests passed; fake Java/Gradle checks cover JDK 17 preflight, relative and `~/` keystore paths, all four signing inputs and hidden password output. `git diff --check` passed. No signing key was generated, no password was stored, no repository secret was configured and no owner-signed APK was built; local Java/Android SDK are unavailable. Stable signature continuity remains unverified until the owner uses one keystore for installation and subsequent builds.
 
 ## Exact-head owner APK 0.1.3 — 2 Dec 2026 AWST
 
