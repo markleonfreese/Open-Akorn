@@ -16,6 +16,12 @@ read -r -p "Key alias: " OPEN_AKORN_DEBUG_KEY_ALIAS
 read -r -s -p "Key password: " OPEN_AKORN_DEBUG_KEY_PASSWORD
 printf '\n'
 
+if [[ "$OPEN_AKORN_DEBUG_STORE_FILE" == "~"/* ]]; then
+  OPEN_AKORN_DEBUG_STORE_FILE="$HOME/${OPEN_AKORN_DEBUG_STORE_FILE#~/}"
+elif [[ "$OPEN_AKORN_DEBUG_STORE_FILE" != /* ]]; then
+  OPEN_AKORN_DEBUG_STORE_FILE="$(cd "$(dirname "$OPEN_AKORN_DEBUG_STORE_FILE")" && pwd)/$(basename "$OPEN_AKORN_DEBUG_STORE_FILE")"
+fi
+
 if [[ -z "$OPEN_AKORN_DEBUG_STORE_FILE" || ! -f "$OPEN_AKORN_DEBUG_STORE_FILE" ]]; then
   echo "Keystore file not found." >&2
   exit 2
