@@ -1,5 +1,12 @@
 # Verification — 28 Nov 2026 AWST
 
+## Android demo fixture recovery — 5 Dec 2026 AWST
+
+- Owner screenshot showed **SIMULATION · Unavailable**. The Android demo loader still searched for the old CSV row name and old column positions, while the shared fixture had gained provenance columns. The asset existed in the APK; the lookup mismatch caused the failure.
+- Commit `6fc14fd303845ddc0311539a61d8c515c97093a7` selects the named, provenance-labelled synthetic TCP fixture and decodes its current CSV columns. Added an Android regression test that loads the shared row and verifies its 40.6°C pit, 107.2°C target and Fahrenheit native unit.
+- Local Python suite: 85 passed; Node PWA/history suite: 12 passed; compileall, JavaScript syntax and `git diff --check` passed. Local Android tests could not run because this Mac has no Java runtime. Exact-head CI [47450491675](https://github.com/markleonfreese/Open-Akorn/actions/runs/47450491675) passed Python 3.11/3.13, Android unit tests, lint and APK packaging.
+- Downloaded APK: version 0.1.3/code 4, 2,929,324 bytes, SHA-256 `101852dbad9bd4a3c85ee9e61c241f06891ba40d745c405df198c69a01e878a0`; ZIP integrity passed. Local copy `/Users/markfreese/Downloads/Open-Akorn-debug-0.1.3-6fc14fd.apk`. CI signing remains ephemeral. Phone retry is still required to confirm the demo now opens.
+
 ## Owner-managed debug signing preparation — 3 Dec 2026 AWST
 
 - Added `scripts/build-owner-debug.sh` to collect the owner keystore path, alias and passwords interactively, with password echo disabled, and pass all four existing Gradle signing inputs for one local build. The owner guide now documents one-time JKS creation outside the repo, restrictive local file permissions, backup and the one-time migration caveat from an ephemeral CI signature.
