@@ -446,11 +446,7 @@ class MainActivity : Activity() {
     }
 
     private fun loadDemoFixture(): TelemetryReading? = try {
-        val row = assets.open("status.csv").bufferedReader().useLines { lines ->
-            lines.drop(1).first { it.startsWith("akorn_auto_tcp,") }
-        }
-        val columns = row.split(',')
-        AkornProtocol.decodeTcp(AkornProtocol.fromHex(columns[3]), columns[2].toInt())
+        assets.open("status.csv").bufferedReader().useLines(DemoFixtureLoader::loadDefaultTcp)
     } catch (_: Exception) {
         null
     }

@@ -1,6 +1,7 @@
 package com.openakorn.app
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertThrows
 import org.junit.Test
 import java.io.File
@@ -62,6 +63,19 @@ class ProtocolFixtureTest {
             assertEquals("$name fan mode", columns[16].ifEmpty { null }, reading.fanMode)
             assertEquals("$name fan percent", nullableInt(columns[17]), reading.fanPercent)
         }
+    }
+
+    @Test
+    fun androidDemoLoadsTheNamedSyntheticTcpFixture() {
+        val root = File(requireNotNull(System.getProperty("openAkornRoot")))
+        val reading = File(root, "protocol-fixtures/status.csv").useLines { lines ->
+            DemoFixtureLoader.loadDefaultTcp(lines)
+        }
+
+        assertNotNull(reading)
+        assertEquals(40.6, reading!!.pit.currentC!!, 0.0)
+        assertEquals(107.2, reading.pit.targetC!!, 0.0)
+        assertEquals("fahrenheit", reading.nativeUnit)
     }
 
     @Test

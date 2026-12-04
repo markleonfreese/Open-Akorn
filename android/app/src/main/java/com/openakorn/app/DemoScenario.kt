@@ -2,6 +2,26 @@ package com.openakorn.app
 
 import kotlin.math.roundToInt
 
+/** Selects the provenance-labelled default row from the shared CSV fixture. */
+internal object DemoFixtureLoader {
+    private const val DEFAULT_FIXTURE_NAME = "akorn_auto_tcp_synthetic_apk208"
+
+    fun loadDefaultTcp(lines: Sequence<String>): TelemetryReading? = try {
+        val columns = lines.drop(1)
+            .map { it.split(',') }
+            .first { row ->
+                row.size >= 18 &&
+                    row[0] == DEFAULT_FIXTURE_NAME &&
+                    row[1] == "synthetic-apk-derived-2.0.8" &&
+                    row[2] == "tcp" &&
+                    row[5] == "true"
+            }
+        AkornProtocol.decodeTcp(AkornProtocol.fromHex(columns[4]), columns[3].toInt())
+    } catch (_: Exception) {
+        null
+    }
+}
+
 /** Local-only simulated telemetry for exercising the dashboard without a grill. */
 data class DemoScenario(
     val pitC: Double,
