@@ -38,6 +38,8 @@
     <string name="controller_timer_unknown">Controller timer not reported</string>
     <string name="alarm_active">Active</string>
     <string name="alarm_not_reported_active">Not reported active</string>
+    <string name="controller_message_not_reported">Controller message: Not reported</string>
+    <string name="controller_message_reported">Controller message: %1$s reported; meaning unverified</string>
     <string name="native_unit_status">Controller reports %1$s · dashboard displays %2$s</string>
     <string name="native_unit_unknown">Controller unit is not reported</string>
     <string name="celsius">Celsius</string>

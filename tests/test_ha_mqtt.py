@@ -21,7 +21,7 @@ class HomeAssistantMqttTests(unittest.TestCase):
 
     def test_discovery_is_retained_read_only_entities_with_availability(self):
         configs = self.adapter.discovery()
-        self.assertEqual(len(configs), 11)
+        self.assertEqual(len(configs), 12)
         self.assertTrue(all(message.retain for message in configs))
         for message in configs:
             config = json.loads(message.payload)
@@ -48,6 +48,8 @@ class HomeAssistantMqttTests(unittest.TestCase):
         _, fan = by_name["Fan mode"]
         self.assertEqual(fan["device_class"], "enum")
         self.assertEqual(fan["options"], ["off", "auto", "manual"])
+        _, controller_message = by_name["Controller message code"]
+        self.assertEqual(controller_message["options"], ["ErH", "ErP", "ErF"])
         _, controller_timer = by_name["Controller timer"]
         self.assertEqual(controller_timer["unit_of_measurement"], "min")
         _, age = by_name["Reading age"]
@@ -69,16 +71,20 @@ class HomeAssistantMqttTests(unittest.TestCase):
         self.assertEqual(availability["alarm_active"], "offline")
         self.assertEqual(availability["fan_mode"], "online")
         self.assertEqual(availability["controller_timer_minutes"], "offline")
+        self.assertEqual(availability["controller_error_code"], "offline")
         self.assertEqual(availability["reading_age"], "online")
         self.assertEqual(availability["last_seen"], "online")
         active = live_snapshot()
-        active["reading"] = dict(active["reading"], alarm=True, fan_mode="manual")
+        active["reading"] = dict(
+            active["reading"], alarm=True, fan_mode="manual", controller_error_code="ErF",
+        )
         active_states = {
             m.topic.rsplit("/", 1)[-1]: m.payload
             for m in self.adapter.state(active) if "/state/" in m.topic
         }
         self.assertEqual(active_states["alarm_active"], "ON")
         self.assertEqual(active_states["fan_mode"], "manual")
+        self.assertEqual(active_states["controller_error_code"], "ErF")
 
     def test_controller_timer_is_read_only_minutes_and_off_fan_is_valid(self):
         active = live_snapshot()

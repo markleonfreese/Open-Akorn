@@ -428,6 +428,9 @@ function renderStatus(payload) {
   const alarm = document.querySelector('#alarmStatus');
   setTextIfChanged(alarm, reading?.alarm === true ? 'Active' : reading?.alarm === false ? 'Inactive' : 'Unknown');
   alarm.classList.toggle('alarm', Boolean(reading?.alarm));
+  setTextIfChanged(document.querySelector('#controllerMessageStatus'), reading?.controller_error_code
+    ? `${reading.controller_error_code} reported · meaning unverified`
+    : 'Not reported');
 }
 
 async function poll() {

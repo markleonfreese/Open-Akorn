@@ -76,6 +76,7 @@ class MainActivity : Activity() {
     private lateinit var probe2Target: TextView
     private lateinit var fanStatusText: TextView
     private lateinit var alarmStatusText: TextView
+    private lateinit var controllerMessageStatusText: TextView
     private lateinit var controllerTimerStatusText: TextView
     private lateinit var nativeUnitText: TextView
     private lateinit var cookTimerText: TextView
@@ -352,6 +353,7 @@ class MainActivity : Activity() {
         probe2Target = findViewById(R.id.probe2Target)
         fanStatusText = findViewById(R.id.fanStatusText)
         alarmStatusText = findViewById(R.id.alarmStatusText)
+        controllerMessageStatusText = findViewById(R.id.controllerMessageStatusText)
         controllerTimerStatusText = findViewById(R.id.controllerTimerStatusText)
         nativeUnitText = findViewById(R.id.nativeUnitText)
         cookTimerText = findViewById(R.id.cookTimerText)
@@ -1191,6 +1193,7 @@ class MainActivity : Activity() {
             probe2Target.setTextIfChanged(targetUnavailable)
             fanStatusText.setTextIfChanged(unknown)
             alarmStatusText.setTextIfChanged(unknown)
+            controllerMessageStatusText.setTextIfChanged(getString(R.string.controller_message_not_reported))
             controllerTimerStatusText.setTextIfChanged(getString(R.string.controller_timer_unknown))
             nativeUnitText.setTextIfChanged(getString(R.string.native_unit_unknown))
             if (alarmStatusText.currentTextColor != getColor(R.color.akorn_ink)) {
@@ -1272,6 +1275,10 @@ class MainActivity : Activity() {
             null -> getString(R.string.unknown)
         }
         alarmStatusText.setTextIfChanged(alarmText)
+        controllerMessageStatusText.setTextIfChanged(
+            reading.controllerErrorCode?.let { getString(R.string.controller_message_reported, it) }
+                ?: getString(R.string.controller_message_not_reported),
+        )
         val alarmColor = getColor(if (reading.alarm == true) R.color.akorn_alarm else R.color.akorn_ink)
         if (alarmStatusText.currentTextColor != alarmColor) alarmStatusText.setTextColor(alarmColor)
     }
@@ -1559,7 +1566,7 @@ class MainActivity : Activity() {
             "Reconnects: ${snapshot.reconnectCount}",
             "Last error: ${snapshot.lastErrorCode ?: "none"}",
             "Protocol profile: APK 2.0.8-derived 20-byte status; validation static only",
-            "APK-derived fields: status bytes 14–15, fan setting bytes 16–17, timer bytes 4–5; alarm remains unknown; static only",
+            "APK-derived fields: status bytes 14–15, fan bytes 16–17, timer bytes 4–5; message ${snapshot.reading?.controllerErrorCode ?: "not reported"}; alarm unknown; meaning static/unverified",
             "Fixture provenance: ${if (snapshot.demo) "shared synthetic fixture" else "candidate live transport; not physically verified"}",
             "Mode: ${if (snapshot.demo) "simulation" else "read-only monitor"}",
             "Protocol: local TCP/BLE status only; writes disabled",

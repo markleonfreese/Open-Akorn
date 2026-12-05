@@ -37,8 +37,17 @@ class ProtocolFixtureTests(unittest.TestCase):
     def test_alarm_remains_unknown_while_apk_derived_fan_setting_is_reported(self):
         self.assertIsNone(decode(FRAME, 20)['alarm'])
         self.assertEqual('auto', decode(FRAME, 20)['fan_mode'])
+        self.assertIsNone(decode(FRAME, 20)['controller_error_code'])
         with self.assertRaises(ValueError):
             decode(FRAME[:14] + bytes.fromhex('1232') + FRAME[16:], 20)
+
+    def test_apk_controller_message_labels_are_reported_without_interpreting_them_as_alarms(self):
+        for code, label in ((1, 'ErH'), (2, 'ErP'), (3, 'ErF')):
+            frame = bytearray(FRAME)
+            frame[14:16] = bytes.fromhex(f'10{code}0')
+            reading = decode(bytes(frame), 20)
+            self.assertEqual(label, reading['controller_error_code'])
+            self.assertIsNone(reading['alarm'])
 
     def test_example_misaligned_frame_rejected(self):
         # Not proof of universal alignment: raw TCP has no established checksum.

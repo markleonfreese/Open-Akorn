@@ -70,6 +70,7 @@ def decode(frame, size):
     # parser: packed decimal status at bytes 14..15, fan setting at 16..17.
     native_unit = 'fahrenheit'
     controller_state = None
+    controller_error_code = None
     timer_raw = None
     controller_timer_minutes = None
     fan_mode = None
@@ -87,6 +88,9 @@ def decode(frame, size):
             raise ValueError('unknown native temperature unit')
         state_flag = status // 1000
         controller_state = {0: 'off', 1: 'on'}.get(state_flag)
+        # The legacy APK renders these packed status digits as labels. Their
+        # hardware meaning is unknown, so expose only the reported code.
+        controller_error_code = {1: 'ErH', 2: 'ErP', 3: 'ErF'}.get((status // 10) % 10)
         timer_value = struct.unpack_from('>H', frame, 4)[0]
         timer_raw = f'{timer_value:04x}'
         if timer_value != 0x1000:
@@ -124,6 +128,7 @@ def decode(frame, size):
     return dict(pit=probe(0), probe1=probe(6), probe2=probe(10),
                 alarm=None, fan_mode=fan_mode, fan_percent=fan_percent,
                 native_unit=native_unit, controller_state=controller_state,
+                controller_error_code=controller_error_code,
                 timer_raw=timer_raw, controller_timer_minutes=controller_timer_minutes,
                 raw_hex=frame.hex(), frame_size=size)
 
@@ -350,7 +355,7 @@ def api_status(state, demo, source=None):
     if reading is not None:
         reading = {key: reading.get(key) for key in
                    ('pit', 'probe1', 'probe2', 'alarm', 'fan_mode', 'fan_percent',
-                    'native_unit', 'controller_state', 'timer_raw', 'controller_timer_minutes')}
+                    'native_unit', 'controller_state', 'controller_error_code', 'timer_raw', 'controller_timer_minutes')}
     return {
         'schema_version': 2,
         'model': 'akorn-auto',

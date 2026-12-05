@@ -6,6 +6,12 @@
 - Added synthetic shared vectors for Auto, Off, manual 5%, timer unset and 35 minutes. Local checks: 88 Python tests, 12 Node tests, compileall, JS syntax, Android XML parse and `git diff --check` passed. Exact-head CI [47459216556](https://github.com/markleonfreese/Open-Akorn/actions/runs/47459216556) passed Python 3.11/3.13, Android unit tests, lint and APK packaging.
 - APK 0.1.3/code 4 from exact PR head `fc1ddd3`: 2,933,948 bytes, SHA-256 `cbfb50bde03625b59f91d7f3bc2efd1dd6bcb49826d2d5132908ebcbe8212270`, local `/Users/markfreese/Downloads/Open-Akorn-debug-0.1.3-fc1ddd3.apk`; ZIP integrity passed. CI debug signing is ephemeral; no Android install or physical comparison is claimed.
 
+## Legacy controller message codes — 5 Dec 2026 AWST
+
+- Continued static trace of the APK's Home dashboard confirms that packed status tens digits `1`, `2`, and `3` render as `ErH`, `ErP`, and `ErF`. The parser receives the status word in both the TCP and BLE branches. This establishes the old app's displayed labels only; it does not establish the error meanings or prove model/firmware applicability.
+- Python, Android, PWA and read-only MQTT now preserve the code as `controller_error_code` / “Controller message code”. The UI says its meaning is unverified. It is not mapped to the separate alarm field, which remains unknown. Added three synthetic shared status vectors and regressions; no proprietary APK/disassembly or live capture was added.
+- Local verification: 89 Python tests and 5 service-worker Node tests passed, along with Python compileall, PWA JS syntax, Android XML parsing, and `git diff --check`. Android Gradle/CI are still pending for this change. No physical comparison or controller command was performed.
+
 ## Owner Auto-Kamado BLE observations and exact-unit display — 5 Dec 2026 AWST
 
 - Owner-reported live BLE checks: panel pit target 200°F displayed as 199.9°F in Open-Akorn; ordinary readings and both meat-probe values/targets tracked the panel with occasional ±0.1° display differences; observed panel-to-app delay was about 0.5 seconds. A controller fan change to level 5 still appeared as `Unknown`; the grill timer also remains unavailable. Owner screenshot shows live BLE, a fresh reading, Fahrenheit native unit, and probe 2 disconnected. Model/firmware and cold/fuel/heat state were not recorded, so this is user-observed behavior, not the completed supervised acceptance gate.

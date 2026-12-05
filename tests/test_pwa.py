@@ -97,6 +97,8 @@ class PwaTests(unittest.TestCase):
         self.assertIn('step="0.1" required></label>', html)
         self.assertIn('return displayed.toFixed(1);', script)
         self.assertIn("reading?.alarm === false ? 'Inactive' : 'Unknown'", script)
+        self.assertIn("reading?.controller_error_code", script)
+        self.assertIn('meaning unverified', script)
         self.assertIn('@media (max-width: 520px)', styles)
         self.assertIn('flex: 0 0 20px; width: 20px;', styles)
 

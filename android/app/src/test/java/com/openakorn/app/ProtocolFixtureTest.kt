@@ -63,6 +63,7 @@ class ProtocolFixtureTest {
             assertEquals("$name fan mode", columns[16].ifEmpty { null }, reading.fanMode)
             assertEquals("$name fan percent", nullableInt(columns[17]), reading.fanPercent)
             assertEquals("$name controller timer minutes", nullableInt(columns[18]), reading.controllerTimerMinutes)
+            assertEquals("$name controller message code", columns[19].ifEmpty { null }, reading.controllerErrorCode)
         }
     }
 

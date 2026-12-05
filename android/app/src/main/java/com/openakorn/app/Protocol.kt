@@ -22,6 +22,7 @@ data class TelemetryReading(
     val frameSize: Int,
     val nativeUnit: String = "unknown",
     val controllerState: String? = null,
+    val controllerErrorCode: String? = null,
     val timerRaw: String? = null,
     val controllerTimerMinutes: Int? = null,
 )
@@ -60,6 +61,7 @@ object AkornProtocol {
         require(frame.size == frameSize) { "Unexpected status frame length" }
         var nativeUnit = "fahrenheit"
         var controllerState: String? = null
+        var controllerErrorCode: String? = null
         val timerRaw: String?
         var controllerTimerMinutes: Int? = null
         if (frameSize == 20) {
@@ -76,6 +78,14 @@ object AkornProtocol {
             controllerState = when (status / 1000) {
                 0 -> "off"
                 1 -> "on"
+                else -> null
+            }
+            // The legacy APK renders these packed status digits as labels.
+            // Preserve the reported code only; its meaning is not established.
+            controllerErrorCode = when ((status / 10) % 10) {
+                1 -> "ErH"
+                2 -> "ErP"
+                3 -> "ErF"
                 else -> null
             }
             val timerValue = readUnsignedShort(frame, 4)
@@ -97,6 +107,7 @@ object AkornProtocol {
             frameSize = frameSize,
             nativeUnit = nativeUnit,
             controllerState = controllerState,
+            controllerErrorCode = controllerErrorCode,
             timerRaw = timerRaw,
             controllerTimerMinutes = controllerTimerMinutes,
         )
