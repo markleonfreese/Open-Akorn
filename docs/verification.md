@@ -1,5 +1,11 @@
 # Verification — 28 Nov 2026 AWST
 
+## APK-derived fan and controller timer report — 5 Dec 2026 AWST
+
+- A deeper parser-to-UI static trace corrects the earlier status offset: packed unit/controller status is bytes 14–15, fan setting is bytes 16–17, and controller timer is bytes 4–5 in minutes (`0x1000` unset). Python, Android, PWA and MQTT expose read-only fan/timer reports; alarm stays unknown. The APK was not executed and the exact Auto-Kamado model/firmware has not been compared, so this remains static evidence.
+- Added synthetic shared vectors for Auto, Off, manual 5%, timer unset and 35 minutes. Local checks: 88 Python tests, 12 Node tests, compileall, JS syntax, Android XML parse and `git diff --check` passed. Exact-head CI [47459216556](https://github.com/markleonfreese/Open-Akorn/actions/runs/47459216556) passed Python 3.11/3.13, Android unit tests, lint and APK packaging.
+- APK 0.1.3/code 4: 2,933,948 bytes, SHA-256 `6fed467b97808fa2d1c4756c8b8ace08b223cfe399a4e5b25ac3ac517f51f775`, local `/Users/markfreese/Downloads/Open-Akorn-debug-0.1.3-4b90c13.apk`; ZIP integrity passed. CI debug signing is ephemeral; no Android install or physical comparison is claimed.
+
 ## Owner Auto-Kamado BLE observations and exact-unit display — 5 Dec 2026 AWST
 
 - Owner-reported live BLE checks: panel pit target 200°F displayed as 199.9°F in Open-Akorn; ordinary readings and both meat-probe values/targets tracked the panel with occasional ±0.1° display differences; observed panel-to-app delay was about 0.5 seconds. A controller fan change to level 5 still appeared as `Unknown`; the grill timer also remains unavailable. Owner screenshot shows live BLE, a fresh reading, Fahrenheit native unit, and probe 2 disconnected. Model/firmware and cold/fuel/heat state were not recorded, so this is user-observed behavior, not the completed supervised acceptance gate.
