@@ -30,9 +30,12 @@
     <string name="alarm">Alarm</string>
     <string name="unknown">Unknown</string>
     <string name="fan_auto_reported">Auto (reported)</string>
+    <string name="fan_off_reported">Off (reported)</string>
     <string name="manual">Manual</string>
     <string name="fan_manual_reported">Manual %1$d%% (reported)</string>
     <string name="fan_mode_reported">%1$s (reported)</string>
+    <string name="controller_timer_reported">Controller timer reports %1$s</string>
+    <string name="controller_timer_unknown">Controller timer not reported</string>
     <string name="alarm_active">Active</string>
     <string name="alarm_not_reported_active">Not reported active</string>
     <string name="native_unit_status">Controller reports %1$s · dashboard displays %2$s</string>

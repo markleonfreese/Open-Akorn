@@ -76,6 +76,7 @@ class MainActivity : Activity() {
     private lateinit var probe2Target: TextView
     private lateinit var fanStatusText: TextView
     private lateinit var alarmStatusText: TextView
+    private lateinit var controllerTimerStatusText: TextView
     private lateinit var nativeUnitText: TextView
     private lateinit var cookTimerText: TextView
     private lateinit var temperatureGraph: TemperatureGraphView
@@ -351,6 +352,7 @@ class MainActivity : Activity() {
         probe2Target = findViewById(R.id.probe2Target)
         fanStatusText = findViewById(R.id.fanStatusText)
         alarmStatusText = findViewById(R.id.alarmStatusText)
+        controllerTimerStatusText = findViewById(R.id.controllerTimerStatusText)
         nativeUnitText = findViewById(R.id.nativeUnitText)
         cookTimerText = findViewById(R.id.cookTimerText)
         probeTargetAlertsButton = findViewById(R.id.probeTargetAlertsButton)
@@ -1189,6 +1191,7 @@ class MainActivity : Activity() {
             probe2Target.setTextIfChanged(targetUnavailable)
             fanStatusText.setTextIfChanged(unknown)
             alarmStatusText.setTextIfChanged(unknown)
+            controllerTimerStatusText.setTextIfChanged(getString(R.string.controller_timer_unknown))
             nativeUnitText.setTextIfChanged(getString(R.string.native_unit_unknown))
             if (alarmStatusText.currentTextColor != getColor(R.color.akorn_ink)) {
                 alarmStatusText.setTextColor(getColor(R.color.akorn_ink))
@@ -1251,12 +1254,18 @@ class MainActivity : Activity() {
         )
         val fan = when (reading.fanMode) {
             "auto" -> getString(R.string.fan_auto_reported)
+            "off" -> getString(R.string.fan_off_reported)
             "manual" -> reading.fanPercent?.let {
                 getString(R.string.fan_manual_reported, it)
             } ?: getString(R.string.fan_mode_reported, getString(R.string.manual))
             else -> getString(R.string.unknown)
         }
         fanStatusText.setTextIfChanged(fan)
+        controllerTimerStatusText.setTextIfChanged(
+            reading.controllerTimerMinutes?.let { minutes ->
+                getString(R.string.controller_timer_reported, "%02d:%02d".format(Locale.ROOT, minutes / 60, minutes % 60))
+            } ?: getString(R.string.controller_timer_unknown),
+        )
         val alarmText = when (reading.alarm) {
             true -> getString(R.string.alarm_active)
             false -> getString(R.string.alarm_not_reported_active)
@@ -1550,7 +1559,7 @@ class MainActivity : Activity() {
             "Reconnects: ${snapshot.reconnectCount}",
             "Last error: ${snapshot.lastErrorCode ?: "none"}",
             "Protocol profile: APK 2.0.8-derived 20-byte status; validation static only",
-            "Disputed status word: APK bytes 16–17 vs community candidate bytes 14–15; alarm/fan remain unknown",
+            "APK-derived fields: status bytes 14–15, fan setting bytes 16–17, timer bytes 4–5; alarm remains unknown; static only",
             "Fixture provenance: ${if (snapshot.demo) "shared synthetic fixture" else "candidate live transport; not physically verified"}",
             "Mode: ${if (snapshot.demo) "simulation" else "read-only monitor"}",
             "Protocol: local TCP/BLE status only; writes disabled",

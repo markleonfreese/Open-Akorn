@@ -19,7 +19,7 @@ class ProtocolFixtureTest {
     fun sharedProtocolFixturesMatchTheNormalizedContract() {
         val root = File(requireNotNull(System.getProperty("openAkornRoot")))
         val rows = File(root, "protocol-fixtures/status.csv").readLines().drop(1)
-        assertEquals(7, rows.size)
+        assertEquals(9, rows.size)
 
         rows.forEach { line ->
             val columns = line.split(',')
@@ -62,6 +62,7 @@ class ProtocolFixtureTest {
             assertEquals("$name alarm", columns[15].ifEmpty { null }?.toBoolean(), reading.alarm)
             assertEquals("$name fan mode", columns[16].ifEmpty { null }, reading.fanMode)
             assertEquals("$name fan percent", nullableInt(columns[17]), reading.fanPercent)
+            assertEquals("$name controller timer minutes", nullableInt(columns[18]), reading.controllerTimerMinutes)
         }
     }
 
@@ -91,7 +92,7 @@ class ProtocolFixtureTest {
     @Test
     fun nativeCelsiusFixtureIsNotConvertedTwice() {
         val value = AkornProtocol.decodeTcp(
-            AkornProtocol.fromHex("0064006e10000014002303e81000100011321100"),
+            AkornProtocol.fromHex("0064006e10000014002303e81000113210321100"),
         )
         assertEquals("celsius", value.nativeUnit)
         assertEquals("on", value.controllerState)
@@ -99,7 +100,7 @@ class ProtocolFixtureTest {
         assertEquals(212, value.pit.currentF)
         assertEquals(20.0, value.probe1.currentC!!, 0.0)
         assertEquals(null, value.alarm)
-        assertEquals(null, value.fanMode)
+        assertEquals("auto", value.fanMode)
     }
 
     @Test

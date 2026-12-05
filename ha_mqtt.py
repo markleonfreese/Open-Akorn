@@ -114,7 +114,8 @@ class HomeAssistantMqttAdapter:
                 topic, json.dumps(config, sort_keys=True, separators=(",", ":")), True,
             ))
         for sensor_id, name, extra in (
-            ("fan_mode", "Fan mode", {"device_class": "enum", "options": ["auto", "manual"]}),
+            ("fan_mode", "Fan mode", {"device_class": "enum", "options": ["off", "auto", "manual"]}),
+            ("controller_timer_minutes", "Controller timer", {"unit_of_measurement": "min"}),
             ("reading_age", "Reading age", {"unit_of_measurement": "s", "suggested_display_precision": 1}),
             ("last_seen", "Last seen", {
                 "device_class": "timestamp",
@@ -212,12 +213,15 @@ class HomeAssistantMqttAdapter:
                 ))
         alarm = reading.get("alarm") if fresh else None
         fan_mode = reading.get("fan_mode") if fresh else None
+        controller_timer_minutes = reading.get("controller_timer_minutes") if fresh else None
         last_seen = _utc_timestamp(snapshot.get("last_seen_at")) if not demo else None
         age_available = last_seen is not None and _number(age) and age >= 0 and gateway_online
         last_seen_available = last_seen is not None and gateway_online
         for sensor_id, available, value in (
             ("alarm_active", isinstance(alarm, bool), "ON" if alarm is True else "OFF"),
-            ("fan_mode", fan_mode in ("auto", "manual"), fan_mode),
+            ("fan_mode", fan_mode in ("off", "auto", "manual"), fan_mode),
+            ("controller_timer_minutes", _number(controller_timer_minutes) and controller_timer_minutes >= 0,
+             str(controller_timer_minutes) if _number(controller_timer_minutes) else None),
             ("reading_age", age_available, format(age, ".1f") if age_available else None),
             ("last_seen", last_seen_available, last_seen),
         ):

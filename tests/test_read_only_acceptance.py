@@ -34,11 +34,11 @@ class ProtocolFixtureTests(unittest.TestCase):
                 self.assertIsNone(result[probe]['target_f'])
                 self.assertIsNone(result[probe]['target_c'])
 
-    def test_disputed_alarm_and_fan_fields_are_unknown(self):
+    def test_alarm_remains_unknown_while_apk_derived_fan_setting_is_reported(self):
         self.assertIsNone(decode(FRAME, 20)['alarm'])
-        self.assertIsNone(decode(FRAME, 20)['fan_mode'])
+        self.assertEqual('auto', decode(FRAME, 20)['fan_mode'])
         with self.assertRaises(ValueError):
-            decode(FRAME[:16] + bytes.fromhex('1232') + FRAME[18:], 20)
+            decode(FRAME[:14] + bytes.fromhex('1232') + FRAME[16:], 20)
 
     def test_example_misaligned_frame_rejected(self):
         # Not proof of universal alignment: raw TCP has no established checksum.

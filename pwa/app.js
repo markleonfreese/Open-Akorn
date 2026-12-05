@@ -95,7 +95,7 @@ function sanitisedDiagnostics(payload) {
     `Last error: ${errors.includes(payload?.last_error_code) ? payload.last_error_code : 'none or unknown'}`,
     `Protocol profile: ${payload?.protocol_profile === 'apk-2.0.8-20-byte-status' ? payload.protocol_profile : 'unknown'}`,
     `Evidence: ${payload?.protocol_validation === 'static-only' ? 'static only; physical validation pending' : 'unknown'}`,
-    'Disputed status word: APK bytes 16–17 vs community candidate bytes 14–15; do not infer alarm/fan',
+    'APK-derived status bytes 14–15 and fan setting bytes 16–17; timer bytes 4–5; alarm remains unknown',
     `Fixture: ${payload?.demo === true ? 'synthetic; no physical reading' : 'real transport candidate; hardware not verified'}`,
     `Mode: ${payload?.demo === true ? 'simulation' : 'read-only monitor'}`,
     'Transport: local TCP/BLE status only; writes disabled',
@@ -420,6 +420,11 @@ function renderStatus(payload) {
       ? `Manual · ${reading.fan_percent}% reported`
       : `${reading.fan_mode} reported`
     : 'Unknown');
+  const timerMinutes = reading?.controller_timer_minutes;
+  const controllerTimer = Number.isInteger(timerMinutes) && timerMinutes >= 0
+    ? `${String(Math.floor(timerMinutes / 60)).padStart(2, '0')}:${String(timerMinutes % 60).padStart(2, '0')} reported`
+    : 'Not reported';
+  setTextIfChanged(document.querySelector('#controllerTimerStatus'), controllerTimer);
   const alarm = document.querySelector('#alarmStatus');
   setTextIfChanged(alarm, reading?.alarm === true ? 'Active' : reading?.alarm === false ? 'Inactive' : 'Unknown');
   alarm.classList.toggle('alarm', Boolean(reading?.alarm));

@@ -23,6 +23,7 @@ data class TelemetryReading(
     val nativeUnit: String = "unknown",
     val controllerState: String? = null,
     val timerRaw: String? = null,
+    val controllerTimerMinutes: Int? = null,
 )
 
 class AmbiguousStatusProfileException : IllegalArgumentException(
@@ -60,8 +61,11 @@ object AkornProtocol {
         var nativeUnit = "fahrenheit"
         var controllerState: String? = null
         val timerRaw: String?
+        var controllerTimerMinutes: Int? = null
         if (frameSize == 20) {
-            val statusDigits = frame.copyOfRange(16, 18).joinToString("") { "%02x".format(unsigned(it)) }
+            // APK 2.0.8 parser: bytes 14..15 are packed decimal status;
+            // bytes 16..17 are fan setting (0=off, 1..149=percent, 150=auto).
+            val statusDigits = frame.copyOfRange(14, 16).joinToString("") { "%02x".format(unsigned(it)) }
             val status = statusDigits.toIntOrNull(10)
                 ?: throw IllegalArgumentException("Unknown packed controller status")
             nativeUnit = when ((status / 100) % 10) {
@@ -74,7 +78,9 @@ object AkornProtocol {
                 1 -> "on"
                 else -> null
             }
-            timerRaw = frame.copyOfRange(4, 6).joinToString("") { "%02x".format(unsigned(it)) }
+            val timerValue = readUnsignedShort(frame, 4)
+            timerRaw = "%04x".format(timerValue)
+            if (timerValue != 0x1000) controllerTimerMinutes = timerValue
         } else {
             require(unsigned(frame[4]) == 0 || unsigned(frame[4]) == 16) { "Unexpected legacy status byte" }
             require(unsigned(frame[5]) == 0) { "Unexpected legacy reserved byte" }
@@ -86,13 +92,28 @@ object AkornProtocol {
             probe1 = probe(frame, 6, nativeUnit),
             probe2 = probe(frame, 10, nativeUnit),
             alarm = null,
-            fanMode = null,
-            fanPercent = null,
+            fanMode = reportedFanMode(frame),
+            fanPercent = reportedFanPercent(frame),
             frameSize = frameSize,
             nativeUnit = nativeUnit,
             controllerState = controllerState,
             timerRaw = timerRaw,
+            controllerTimerMinutes = controllerTimerMinutes,
         )
+    }
+
+    private fun reportedFanMode(frame: ByteArray): String? {
+        val value = readUnsignedShort(frame, 16)
+        return when {
+            value.toString(16).startsWith("1") -> "auto"
+            value == 0 -> "off"
+            value in 1..149 -> "manual"
+            else -> null
+        }
+    }
+
+    private fun reportedFanPercent(frame: ByteArray): Int? = readUnsignedShort(frame, 16).let { value ->
+        value.takeIf { !it.toString(16).startsWith("1") && it in 1..149 }
     }
 
     private fun probe(frame: ByteArray, offset: Int, unit: String): ProbeReading {

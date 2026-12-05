@@ -21,7 +21,7 @@ class HomeAssistantMqttTests(unittest.TestCase):
 
     def test_discovery_is_retained_read_only_entities_with_availability(self):
         configs = self.adapter.discovery()
-        self.assertEqual(len(configs), 10)
+        self.assertEqual(len(configs), 11)
         self.assertTrue(all(message.retain for message in configs))
         for message in configs:
             config = json.loads(message.payload)
@@ -47,7 +47,9 @@ class HomeAssistantMqttTests(unittest.TestCase):
         self.assertEqual(alarm["payload_off"], "OFF")
         _, fan = by_name["Fan mode"]
         self.assertEqual(fan["device_class"], "enum")
-        self.assertEqual(fan["options"], ["auto", "manual"])
+        self.assertEqual(fan["options"], ["off", "auto", "manual"])
+        _, controller_timer = by_name["Controller timer"]
+        self.assertEqual(controller_timer["unit_of_measurement"], "min")
         _, age = by_name["Reading age"]
         self.assertEqual(age["entity_category"], "diagnostic")
         self.assertEqual(age["unit_of_measurement"], "s")
@@ -56,16 +58,17 @@ class HomeAssistantMqttTests(unittest.TestCase):
         self.assertEqual(seen["entity_category"], "diagnostic")
         self.assertEqual(seen["value_template"], "{{ as_datetime(value) }}")
 
-    def test_fresh_snapshot_keeps_unverified_alarm_fan_unavailable(self):
+    def test_fresh_snapshot_reports_apk_derived_fan_and_timer_but_not_alarm(self):
         messages = self.adapter.state(live_snapshot())
         states = {m.topic.rsplit("/", 1)[-1]: m.payload for m in messages if "/state/" in m.topic}
         availability = {m.topic.rsplit("/", 1)[-1]: m.payload for m in messages if "/availability/" in m.topic}
         self.assertNotIn("alarm_active", states)
-        self.assertNotIn("fan_mode", states)
+        self.assertEqual(states["fan_mode"], "auto")
         self.assertEqual(states["reading_age"], "1.0")
         self.assertEqual(states["last_seen"], "2026-12-01T07:00:00Z")
         self.assertEqual(availability["alarm_active"], "offline")
-        self.assertEqual(availability["fan_mode"], "offline")
+        self.assertEqual(availability["fan_mode"], "online")
+        self.assertEqual(availability["controller_timer_minutes"], "offline")
         self.assertEqual(availability["reading_age"], "online")
         self.assertEqual(availability["last_seen"], "online")
         active = live_snapshot()
@@ -76,6 +79,14 @@ class HomeAssistantMqttTests(unittest.TestCase):
         }
         self.assertEqual(active_states["alarm_active"], "ON")
         self.assertEqual(active_states["fan_mode"], "manual")
+
+    def test_controller_timer_is_read_only_minutes_and_off_fan_is_valid(self):
+        active = live_snapshot()
+        active["reading"] = dict(active["reading"], fan_mode="off", controller_timer_minutes=35)
+        messages = self.adapter.state(active)
+        states = {m.topic.rsplit("/", 1)[-1]: m.payload for m in messages if "/state/" in m.topic}
+        self.assertEqual(states["fan_mode"], "off")
+        self.assertEqual(states["controller_timer_minutes"], "35")
 
     def test_stale_snapshot_keeps_diagnostic_age_and_last_seen_only(self):
         snapshot = {

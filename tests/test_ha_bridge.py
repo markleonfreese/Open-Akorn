@@ -103,7 +103,7 @@ class HomeAssistantMqttBridgeTests(unittest.TestCase):
             messages = self.client.snapshot()
             discovery = [m for m in messages if m[0].startswith("homeassistant/")]
             states = [m for m in messages if "/state/" in m[0]]
-            self.assertEqual(len(discovery), 10)
+            self.assertEqual(len(discovery), 11)
             self.assertTrue(all(m[2:] == (1, True) for m in discovery))
             self.assertTrue(all(m[2:] == (1, False) for m in states))
             self.assertFalse(any("command" in m[0] for m in messages))

@@ -23,12 +23,13 @@ class MonitorTests(unittest.TestCase):
         self.assertEqual(v['pit']['target_f'], 225)
         self.assertIsNone(v['probe2']['current_c'])
         self.assertIsNone(v['probe2']['target_c'])
-        self.assertIsNone(v['fan_mode'])
+        self.assertEqual(v['fan_mode'], 'auto')
         self.assertEqual(v['native_unit'], 'fahrenheit')
         self.assertEqual(v['controller_state'], 'on')
         self.assertEqual(v['timer_raw'], '1000')
         self.assertIsNone(v['alarm'])
         self.assertIsNone(v['fan_percent'])
+        self.assertIsNone(v['controller_timer_minutes'])
 
     def test_demo_reading_supports_configured_temperatures_probes_and_alarm(self):
         value = demo_reading(
@@ -56,9 +57,10 @@ class MonitorTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'only probes 1 and 2'):
             demo_reading(disconnected_probes=(0,))
 
-    def test_disputed_fan_and_alarm_fields_remain_unknown(self):
-        v = decode(FRAME[:16] + bytes([0, 50, 17, 0]), 20)
-        self.assertIsNone(v['fan_percent'])
+    def test_apk_derived_fan_setting_is_reported_but_alarm_remains_unknown(self):
+        v = decode(FRAME[:16] + bytes([0, 5, 17, 0]), 20)
+        self.assertEqual(v['fan_mode'], 'manual')
+        self.assertEqual(v['fan_percent'], 5)
         self.assertIsNone(v['alarm'])
 
     def test_legacy_profile_fails_closed_without_native_unit_semantics(self):
@@ -76,7 +78,7 @@ class MonitorTests(unittest.TestCase):
         self.assertIsNone(snapshot['reading'])
 
     def test_wrong_size_and_bad_header(self):
-        for frame in (FRAME[:-1], FRAME + b'x', FRAME[:16] + bytes.fromhex('1232') + FRAME[18:]):
+        for frame in (FRAME[:-1], FRAME + b'x', FRAME[:14] + bytes.fromhex('1232') + FRAME[16:]):
             with self.assertRaises(ValueError):
                 decode(frame, 20)
 
@@ -86,10 +88,10 @@ class MonitorTests(unittest.TestCase):
 
     def test_unknown_packed_unit_rejected(self):
         with self.assertRaises(ValueError):
-            decode(FRAME[:16] + bytes.fromhex('1232') + FRAME[18:], 20)
+            decode(FRAME[:14] + bytes.fromhex('1232') + FRAME[16:], 20)
 
     def test_native_celsius_is_normalized_once(self):
-        value = decode(bytes.fromhex('0064006e10000014002303e81000100011321100'), 20)
+        value = decode(bytes.fromhex('0064006e10000014002303e81000113210321100'), 20)
         self.assertEqual(value['native_unit'], 'celsius')
         self.assertEqual(value['pit']['current_c'], 100.0)
         self.assertEqual(value['pit']['current_f'], 212)

@@ -67,12 +67,15 @@ def decode(frame, size):
         raise ValueError('unexpected frame size')
 
     # The 20-byte Auto-Akorn layout is derived from the supplied 2.0.8 APK
-    # parser. Its packed decimal status word is at bytes 16..17.
+    # parser: packed decimal status at bytes 14..15, fan setting at 16..17.
     native_unit = 'fahrenheit'
     controller_state = None
     timer_raw = None
+    controller_timer_minutes = None
+    fan_mode = None
+    fan_percent = None
     if size == 20:
-        status_digits = frame[16:18].hex()
+        status_digits = frame[14:16].hex()
         try:
             status = int(status_digits, 10)
         except ValueError as exc:
@@ -84,7 +87,18 @@ def decode(frame, size):
             raise ValueError('unknown native temperature unit')
         state_flag = status // 1000
         controller_state = {0: 'off', 1: 'on'}.get(state_flag)
-        timer_raw = frame[4:6].hex()
+        timer_value = struct.unpack_from('>H', frame, 4)[0]
+        timer_raw = f'{timer_value:04x}'
+        if timer_value != 0x1000:
+            controller_timer_minutes = timer_value
+        fan_value = struct.unpack_from('>H', frame, 16)[0]
+        if f'{fan_value:x}'.startswith('1'):
+            fan_mode = 'auto'
+        elif fan_value == 0:
+            fan_mode = 'off'
+        elif 1 <= fan_value <= 149:
+            fan_mode = 'manual'
+            fan_percent = fan_value
     elif frame[4] not in (0, 16) or frame[5] != 0:
         raise ValueError('unexpected legacy status header')
 
@@ -108,9 +122,10 @@ def decode(frame, size):
                     target_f=target_f, target_c=target_c)
 
     return dict(pit=probe(0), probe1=probe(6), probe2=probe(10),
-                alarm=None, fan_mode=None, fan_percent=None,
+                alarm=None, fan_mode=fan_mode, fan_percent=fan_percent,
                 native_unit=native_unit, controller_state=controller_state,
-                timer_raw=timer_raw, raw_hex=frame.hex(), frame_size=size)
+                timer_raw=timer_raw, controller_timer_minutes=controller_timer_minutes,
+                raw_hex=frame.hex(), frame_size=size)
 
 
 def decode_ble_status_notification(payload):
@@ -333,9 +348,9 @@ def api_status(state, demo, source=None):
     snapshot = state.get()
     reading = snapshot.get('reading')
     if reading is not None:
-        reading = {key: reading[key] for key in
+        reading = {key: reading.get(key) for key in
                    ('pit', 'probe1', 'probe2', 'alarm', 'fan_mode', 'fan_percent',
-                    'native_unit', 'controller_state', 'timer_raw')}
+                    'native_unit', 'controller_state', 'timer_raw', 'controller_timer_minutes')}
     return {
         'schema_version': 2,
         'model': 'akorn-auto',
@@ -343,7 +358,8 @@ def api_status(state, demo, source=None):
         'demo': bool(demo),
         'protocol_profile': 'apk-2.0.8-20-byte-status',
         'protocol_validation': 'static-only',
-        'apk_status_word_offset': 16,
+        'apk_status_word_offset': 14,
+        'apk_fan_setting_offset': 16,
         'community_candidate_status_word_offset': 14,
         **snapshot,
         'reading': reading,
