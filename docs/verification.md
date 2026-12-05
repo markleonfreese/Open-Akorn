@@ -10,7 +10,7 @@
 
 - Continued static trace of the APK's Home dashboard confirms that packed status tens digits `1`, `2`, and `3` render as `ErH`, `ErP`, and `ErF`. The parser receives the status word in both the TCP and BLE branches. This establishes the old app's displayed labels only; it does not establish the error meanings or prove model/firmware applicability.
 - Python, Android, PWA and read-only MQTT now preserve the code as `controller_error_code` / “Controller message code”. The UI says its meaning is unverified. It is not mapped to the separate alarm field, which remains unknown. Added three synthetic shared status vectors and regressions; no proprietary APK/disassembly or live capture was added.
-- Local verification: 89 Python tests and 5 service-worker Node tests passed, along with Python compileall, PWA JS syntax, Android XML parsing, and `git diff --check`. Android Gradle/CI are still pending for this change. No physical comparison or controller command was performed.
+- Local verification: 89 Python tests and 5 service-worker Node tests passed, along with Python compileall, PWA JS syntax, Android XML parsing, and `git diff --check`. First exact-head CI [47461963553](https://github.com/markleonfreese/Open-Akorn/actions/runs/47461963553) caught the Kotlin shared-fixture test still expecting nine rows after adding three synthetic status-code vectors; the fixture count is corrected to twelve and CI rerun is pending. No physical comparison or controller command was performed.
 
 ## Owner Auto-Kamado BLE observations and exact-unit display — 5 Dec 2026 AWST
 

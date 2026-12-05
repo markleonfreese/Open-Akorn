@@ -19,7 +19,7 @@ class ProtocolFixtureTest {
     fun sharedProtocolFixturesMatchTheNormalizedContract() {
         val root = File(requireNotNull(System.getProperty("openAkornRoot")))
         val rows = File(root, "protocol-fixtures/status.csv").readLines().drop(1)
-        assertEquals(9, rows.size)
+        assertEquals(12, rows.size)
 
         rows.forEach { line ->
             val columns = line.split(',')
