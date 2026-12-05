@@ -1,0 +1,156 @@
+# Owner quick start: cold AKORN test
+
+**No charcoal, no ignition, no heat.** The prototype is monitoring only, not a safety device. Keep the factory controller and wiring intact. Use the demo before going near the grill; do not test during a cook.
+
+For owners in Australia and New Zealand, Char-Griller currently says the official app remains supported in those regions “for the time being.” Keep it available for OEM features Open-Akorn does not provide, including grill target/power commands, controller timer setting and controller-pause push alerts. Open-Akorn is an independent local monitor; it does not replace the official account/app or impersonate its servers. Store listings can vary by device and region, and an Australian IP address alone does not verify that vendor services are reachable.
+
+Use one app connection at a time. Before monitoring with Open-Akorn, disconnect and close the official app; when you want to use an OEM control, disconnect Open-Akorn first, then reopen the official app. This avoids competing local connections. Connection exclusivity is community-reported and has not been tested on the owner’s controller.
+
+## 1. Install and check the simulator
+
+On macOS, Windows, Linux or Raspberry Pi OS, install Git and Python 3.11 or newer. Python's standard library is enough for the demo. In Terminal (macOS/Linux/Raspberry Pi) or PowerShell (Windows):
+
+```sh
+git clone --branch poc/local-monitor --single-branch https://github.com/markleonfreese/Open-Akorn.git
+cd Open-Akorn
+python3 --version
+python3 -m unittest discover -s tests -v
+python3 monitor.py --demo
+```
+
+On Windows, use `py -3` in place of `python3` for each Python command. Open http://127.0.0.1:8080 in a browser on the same computer. On Raspberry Pi, use a browser running on the Pi; this gateway is loopback-only, so another phone/tablet cannot reach it. Expect SIMULATION, pit 40.6°C, target 107.2°C, meat 1 at 20.6°C and meat 2 disconnected. Press Ctrl+C to stop. If tests fail, record the output and `git rev-parse HEAD` before stopping.
+
+The PWA simulator can also exercise chosen readings, disconnected probes, alarm state and connection loss. Replace the basic `--demo` command with this example to try those states:
+
+```sh
+python3 monitor.py --demo --demo-pit-c 110 --demo-pit-target-c 121.1 \
+  --demo-probe1-c 21 --demo-probe1-target-c 35.6 \
+  --demo-disconnect-probe 2 --demo-alarm
+```
+
+Use `--demo-connection-failure` to show startup without telemetry, or `--demo-disconnect-after 20` to show readings disappear after about 20 seconds. Temperatures accept -17.8 to 398.9°C. On Windows replace `python3` with `py -3`. These scenarios are synthetic and apply to the Python/PWA gateway. On Android, tap **Configure simulation** to set Celsius inputs, simulated native unit, reported fan state/percent, controller timer, controller message/state, probe disconnection, alarm and connection failure, then tap **Run simulation**. The timer and status options are display data only; they do not define or send controller protocol commands. **Try demo** still opens the shared default fixture. No simulation option connects to or changes a grill.
+
+## 2. Install the Android preview
+
+The latest owner-preview APK is version `0.1.3` (`versionCode=4`, app id `com.openakorn.app`), debug-signed, 2,935,524 bytes. Download artifact `open-akorn-debug-49eea2d047a11057865b903c768d8e67824bd204` from [successful exact-head PR run 47467989151](https://github.com/markleonfreese/Open-Akorn/actions/runs/47467989151). Exact APK SHA-256: `1dfa923a2d0cb18d9548ec802f696854a702eceb3940476283aa6a0bf0cb4020`. Verified local copy: [`Open-Akorn-debug-0.1.3-49eea2d.apk`](/Users/markfreese/Downloads/Open-Akorn-debug-0.1.3-49eea2d.apk); APK ZIP integrity passed. The PWA precision fix is browser-only; Android source is unchanged in this build. The CI artifact expires 12 December 2026; keep the local copy. This debug preview is for supervised testing, not a release build.
+
+The new fan/timer/message fields follow static inspection of the supplied Char-Griller 2.0.8 APK: status bytes 14–15, fan setting bytes 16–17, timer minutes bytes 4–5, with `0x1000` meaning unset. The APK renders status tens digits 1/2/3 as `ErH`/`ErP`/`ErF`; Open-Akorn preserves only that reported label, with its meaning unknown. Confirm reports against your exact controller firmware during the supervised cold checklist below. They are not physical verification; fan reports do not confirm fan rotation, alarm remains unknown, and timer running/pause behavior is not established. All controller writes remain disabled.
+
+CI uses an ephemeral debug key. Android can update an installed copy only when both APKs have the same signing certificate; if it reports a signature conflict, installing this CI preview requires uninstalling the old copy, which deletes app-private sessions and preferences. Export any session CSV first. To preserve data across future updates, build and install with the same owner-managed key described below; the CI artifact is not signed with that key. Copy the APK to the owner-controlled phone/tablet (for example by USB), open it in Files, review Android's install prompt and install the package. This is a debug preview, not a Play Store release. Start with **Try demo**. Do not use older `27d9e56` or `d7e2a8f` APK copies for connection testing; they predate the BLE permission-revocation fix.
+
+The APK supports Android 10/API 29 and newer. The Wi-Fi option uses the controller's existing local network connection: find its IP in the router device list; Open-Akorn does not provision Wi-Fi or request a password. TCP asks for a manually entered private IPv4 address (for example, `192.168.1.50`) and has no runtime permission prompt. If status frames stop for five seconds or the connection closes, Android retries this read-only TCP session with a backoff capped at 30 seconds; tap **Disconnect** to stop. For Bluetooth, tap **Find nearby AKORN devices** to scan for up to eight seconds; choose the advertised `Akorn-*` name in the list to connect. The scan does not connect automatically or show device addresses. If discovery is unavailable, enter the exact advertised name in the manual field and tap **Connect Bluetooth**. BLE requests Nearby devices when first used on Android 12+, or Location permission for BLE scanning on Android 10–11. Denying permission leaves BLE disconnected. The app closes its connection while backgrounded, then reopens the last selected read-only connection when it returns to the foreground. TCP uses its existing foreground retry loop; if the BLE scan/reconnect fails, use **Reconnect to selected grill** near the top. Use one connection at a time. Live cook sessions are retained locally on this device, up to 8 sessions with samples about once per minute; **View local sessions** opens their graphs, **Export CSV** writes only after you choose a document destination, and **Clear history** deletes the archive. Simulation is excluded. The timer is a local reminder only: it does not set or read the grill's built-in timer or receive the controller's pause alert. Starting a local timer may request notification permission on Android 13+. If allowed, an inexact local alert may fire; Android may delay it, and reboot or force-stop can cancel it. It is only a convenience reminder, not a safety alarm.
+
+Choose the displayed unit with **Dashboard unit**. Android saves the choice against each saved grill's stable local profile ID; existing endpoint-keyed choices migrate when a profile is loaded or connected. Unsaved grills use a hashed transport/endpoint key. The PWA selector saves persistently for this gateway origin in browser storage. This only changes how readings, reported targets and alerts are displayed. When the selected unit matches the controller's native unit, live values retain the reported integer; alternate-unit display converts from Celsius. Graphs, session records, CSV and Home Assistant remain Celsius. The current controller-reported native unit remains visible; if it changes to Fahrenheit, the label changes even when the dashboard stays in Celsius. This setting does not change the grill.
+
+**Probe target alerts** are optional; enable them on the dashboard and allow Android notifications. An alert happens once per probe per connection when fresh readings cross the target currently reported by the controller. The app must stay open and connected; simulation, stale data and a first reading already above target do not trigger. These are convenience notices, not food-safety guidance; check food with an independent thermometer.
+
+**Chamber drift notices** are staged but live alerts remain disabled until physical protocol validation. You can prepare high/low thresholds in Celsius, a dwell (30–3600 seconds) and rearm hysteresis. Once the cold-grill gate validates telemetry, the app will require distinct live samples no more than five seconds apart and alert once until readings return through the hysteresis band. Simulation and stale/disconnected readings are ignored. Use **Send test notification** to check OS/browser notification delivery independently of grill data.
+
+For support, Android's **Share connection diagnostics** or the PWA's **Copy sanitised diagnostics** reports version/schema, transport/profile category, last-seen age/time, native unit, valid/rejected frame and reconnect counts, last error code, protocol profile and its uncertainty. It excludes grill IPs, Bluetooth names and raw frames. Review the text before choosing an external share target.
+
+To save a grill on this device, enter its private Wi-Fi IP or Bluetooth advertised name, tap **Save this Wi-Fi setup** or **Save this Bluetooth setup**, and give it a label. **Saved grills** loads the selected details into the connection form; tap the matching **Connect** button to switch. Selecting a profile never connects by itself, and connecting closes the current session first. Up to 12 profiles are stored locally; they do not transfer to another device or survive uninstall. The app does not store Bluetooth addresses. Phone/tablet profile UI, discovery, install flow, permissions and performance have not yet been checked on target devices.
+
+To build the latest PR source locally, install JDK 17+ and Android SDK Platform 36, accept that platform's SDK licence in the SDK Manager, then build and run fixture tests. If Gradle reports a missing SDK, set `ANDROID_HOME` or `ANDROID_SDK_ROOT` to the SDK installation and install the platform/build-tools versions required by the Android Gradle Plugin. Until the local SDK is installed, use hosted PR CI for Android build validation.
+
+For repeat installs that preserve app data, use the same owner-managed signing keystore for every owner build. Create it once outside the repository (macOS/Linux example; `keytool` prompts for the passwords and certificate identity):
+
+```sh
+mkdir -p "$HOME/.config/open-akorn"
+chmod 700 "$HOME/.config/open-akorn"
+keytool -genkeypair -v \
+  -keystore "$HOME/.config/open-akorn/owner-debug.jks" -storetype JKS \
+  -alias open-akorn-debug -keyalg RSA -keysize 2048 -validity 10000
+chmod 600 "$HOME/.config/open-akorn/owner-debug.jks"
+```
+
+Back up the keystore securely; losing it prevents future in-place updates. To build locally, install JDK 17+ and Android SDK Platform 36, then run `scripts/build-owner-debug.sh`. It asks for the keystore path, alias and passwords interactively, hides password input, and passes them to Gradle only for that build. Do not put passwords in shell history or commit them. The equivalent Gradle inputs are `OPEN_AKORN_DEBUG_STORE_FILE`, `OPEN_AKORN_DEBUG_STORE_PASSWORD`, `OPEN_AKORN_DEBUG_KEY_ALIAS` and `OPEN_AKORN_DEBUG_KEY_PASSWORD`; Gradle requires all four or none.
+
+When no owner key is configured, Gradle and GitHub CI use per-machine or ephemeral debug keys. No stable key is configured in this project or GitHub. Moving from the current CI preview to the owner-signed build may require one uninstall, which erases app-private sessions and preferences. After that one-time migration, use the same keystore for future builds to permit in-place updates. CI artifacts remain ephemeral unless an owner deliberately configures protected CI secrets.
+
+```sh
+cd android
+./gradlew testDebugUnitTest assembleDebug
+```
+
+The debug-signed APK is written to `android/app/build/outputs/apk/debug/app-debug.apk`. Use **Try demo** first after installing on an owner-controlled phone or tablet. The app disconnects when backgrounded and reopens the selected TCP or BLE read-only session when reopened. If the BLE reconnect fails, tap **Reconnect to selected grill**. It permits one direct TCP or BLE session at a time. TCP retries a lost/stale read-only session while the app remains foregrounded. For actual grill testing, continue only with the cold-grill procedure below and the factory controller unchanged.
+
+## 3. Try the existing Wi-Fi connection first
+
+Power the cold controller on. Record model and firmware if visible. If already connected to home Wi-Fi, find its address in your own router's connected devices list. Close the original app; only one TCP client is reportedly supported. Do not scan the subnet or change router settings.
+
+```sh
+python3 monitor.py --ip 192.168.1.50
+```
+
+Replace the example IP with the actual private address. Open the same browser URL. The monitor accepts the APK-derived 20-byte profile only; the community 16-byte candidate is rejected while its native unit and status meanings are unknown. If connection fails or values differ from the controller, stop and record what happened. Do not guess alternate frame sizes or issue commands.
+
+## 4. Bluetooth fallback
+
+If Wi-Fi is unavailable, use Bluetooth on the laptop. Install the optional dependency into a virtual environment:
+
+```sh
+python3 -m venv .venv
+```
+
+Activate it (macOS/Linux: run `source .venv/bin/activate`; Windows PowerShell: run `.\.venv\Scripts\Activate.ps1`, or use `.\.venv\Scripts\python.exe` directly). Then:
+
+```sh
+python3 -m pip install bleak
+python3 -c "import asyncio; from bleak import BleakScanner; print(asyncio.run(BleakScanner.discover(timeout=8)))"
+```
+
+On Windows, use `py -3` in place of `python3`. This calls Bleak's documented async scanner API ([Bleak scanner documentation](https://bleak.readthedocs.io/en/stable/api/scanner.html)). BLE support depends on the computer's adapter and OS; current Tier 1 support is Linux with BlueZ 5.55+, macOS 10.15+, and Windows 11 ([Bleak platform support](https://bleak.readthedocs.io/en/stable/)). Find the exact `Akorn-*` advertisement name in the output; keep device addresses private. If scanning fails, stop and use the OS Bluetooth settings or a BLE scanner. Do not pair with unknown devices or enter network credentials. Grant normal Bluetooth permissions if prompted.
+
+```sh
+python3 monitor.py --ble-name 'Akorn-EXACT-NAME'
+```
+
+Replace the example with the exact name observed. This subscribes to status notifications only; it does not provision or send grill commands. The Python monitor retries the exact named read-only subscription after disconnection; stop the process with Ctrl+C to cancel retries. No physical BLE session has been verified.
+
+## 5. Cold-grill checklist and results
+
+Use this checklist with the full procedure in [bench.md](bench.md). Keep the grill cold and the factory controller unchanged. Stop at any mismatch; do not add fuel or ignite.
+
+- [ ] On the owner phone/tablet, install the current APK and run **Try demo**; check portrait/landscape, larger text and navigation on the target Android version. Record any crash, overflow or unusable control.
+- [ ] Use **Send test notification** and verify OS delivery after granting permission. This tests notification delivery only; live chamber alerts remain gated on validated telemetry.
+- [ ] Save two local grill profiles if available. Set a different dashboard unit for each; switch profiles, close/reopen the app and verify each choice persists. Check that native-unit reporting is labelled separately and that display-unit changes do not alter controller settings.
+- [ ] On an Android 10 / 2 GB device if available, repeat the demo and reconnect flow; note cold-start time, memory pressure, disconnect/reconnect behavior and any app termination. Do not infer this from emulator or CI results.
+- [ ] Record model, firmware, Android version, phone/tablet model, and test commit; keep identifiers private.
+- [ ] Start with **Try demo**, confirm SIMULATION is clear, and verify both Celsius and disconnected-probe display.
+- [ ] Choose one transport (TCP or BLE); close the official app and other monitor clients first.
+- [ ] Compare 30+ consecutive pit/probe readings and targets with the panel. Change a target on the physical controller only and check the reported value follows.
+- [ ] Compare the controller's displayed native unit with Open-Akorn's reported native-unit label and Celsius dashboard. Without changing any unit via software, observe whether ordinary controller off/on or cold reconnect changes native units; record only cold observations and do not reset firmware.
+- [ ] Unplug a probe only while cold; confirm its reading becomes unavailable. Check natural alarm/fan status only; do not provoke a fault.
+- [ ] Stop the monitor or disconnect the link; confirm readings clear. Reconnect manually and record startup/reconnect behavior.
+- [ ] Confirm the factory controller remains usable and unchanged. Do not proceed past any disagreement.
+- [ ] For PWA checks, stop the local gateway and confirm temperatures disappear. Test offline app-shell startup separately; the PWA on a laptop only serves that laptop.
+
+Copy the table into a private note and share only sanitised observations. Keep MAC/serial/IP, SSID, passwords and raw private captures out of public reports.
+
+| Check | Observed / pass / fail |
+|---|---|
+| Owner phone/tablet model, Android version and available RAM | |
+| Demo, orientation, larger text and notification test | |
+| Saved-profile unit persistence across switch/reopen | |
+| Android cold start, memory and reconnect observations | |
+| Exact model and firmware if visible | |
+| Test commit and Python version | |
+| TCP or BLE | |
+| 30+ consecutive samples match panel | |
+| Controller native unit vs app label | |
+| Probe 1 and 2 current/target match | |
+| Unplugged probes reported unavailable | |
+| Physical target change follows telemetry | |
+| Network loss hides readings | |
+| Cold power cycle/reconnect | |
+| Offline LAN operation | |
+| Original controller unchanged | |
+| Errors / discrepancies | |
+
+For a single current reading, open http://127.0.0.1:8080/api/status. The raw_hex field is status telemetry; share only sanitised status samples after reviewing them. No raw HCI or network captures in Git. Do not treat the dashboard as safety guidance. No controls are enabled.
+
+The dashboard is an installable PWA on supported browsers. On the same computer, start a demo monitor with `python3 monitor.py --demo --port 18080` (on Windows use `py -3 monitor.py --demo --port 18080`), then open `http://127.0.0.1:18080/` and choose **Install app** in the page or Chrome's install icon. Launch **Open-Akorn Local Monitor** from the installed-app list. Chrome associates the installed app with its origin and port, so use the same port when reopening it. Verify the demo appears, stop the monitor and confirm readings clear to blank/unknown, then restart it on the same port and confirm fresh demo readings return. The service worker caches the app shell only. If the local gateway is unreachable, current temperatures disappear rather than showing old values. The monitor binds to `127.0.0.1`, so the PWA works on the same computer only; private-network phone/tablet access requires a separately approved authenticated HTTPS design.
+
+## 6. Stop
+
+Ctrl+C closes the monitor. Confirm the original controller remains usable. If the controller is not provisioned and BLE-only fails, stop and report the result; provisioning is a separate owner-approved operation, not part of this test.

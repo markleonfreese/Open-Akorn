@@ -1,0 +1,13 @@
+name,provenance,transport,frame_size,payload_hex,valid,pit_current_f,pit_target_f,probe1_current_f,probe1_target_f,probe2_current_f,probe2_target_f,native_unit,controller_state,timer_raw,alarm_active,fan_mode,fan_percent,controller_timer_minutes,controller_error_code
+akorn_auto_tcp_synthetic_apk208,synthetic-apk-derived-2.0.8,tcp,20,006900e110000045006003e81000100010321100,true,105,225,69,96,,,fahrenheit,on,1000,,auto,,,
+akorn_auto_ble_synthetic_apk208,synthetic-apk-derived-2.0.8,ble,20,00191400006900e110000045006003e81000100010321100,true,105,225,69,96,,,fahrenheit,on,1000,,auto,,,
+akorn_native_celsius_synthetic_apk208,synthetic-apk-derived-2.0.8,tcp,20,0064006e10000014002303e81000113210321100,true,212,230,68,95,,,celsius,on,1000,,auto,,,ErF
+akorn_fan_manual_and_timer_synthetic_apk208,synthetic-apk-derived-2.0.8,tcp,20,006900e100230045006003e81000100000051100,true,105,225,69,96,,,fahrenheit,on,0023,,manual,5,35,
+akorn_fan_off_synthetic_apk208,synthetic-apk-derived-2.0.8,tcp,20,006900e110000045006003e81000100000001100,true,105,225,69,96,,,fahrenheit,on,1000,,off,,,
+legacy_16_byte_ambiguous_rejected,community-report,tcp,16,006900e110000045006003e810001000,false,,,,,,,,,,,,,,
+invalid_packed_unit,synthetic-invalid,tcp,20,006900e110000045006003e81000123210321100,false,,,,,,,,,,,,,,
+invalid_ble_header,synthetic-invalid,ble,20,ffffffff006900e110000045006003e81000100010321100,false,,,,,,,,,,,,,,
+invalid_ble_length,synthetic-invalid,ble,20,00191400006900e110000045006003e810001000103211,false,,,,,,,,,,,,,,
+controller_message_1_synthetic_apk208,synthetic-apk-derived-2.0.8,tcp,20,006900e110000045006003e81000101010321100,true,105,225,69,96,,,fahrenheit,on,1000,,auto,,,ErH
+controller_message_2_synthetic_apk208,synthetic-apk-derived-2.0.8,tcp,20,006900e110000045006003e81000102010321100,true,105,225,69,96,,,fahrenheit,on,1000,,auto,,,ErP
+controller_message_3_synthetic_apk208,synthetic-apk-derived-2.0.8,tcp,20,006900e110000045006003e81000103010321100,true,105,225,69,96,,,fahrenheit,on,1000,,auto,,,ErF
