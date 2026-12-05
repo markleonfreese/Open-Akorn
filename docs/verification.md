@@ -1,5 +1,11 @@
 # Verification — 28 Nov 2026 AWST
 
+## APK third-party HTTP references — 5 Dec 2026 AWST
+
+- Full-DEX static API-reference inspection found the legacy APK's `HttpURLConnection` calls inside Tencent Bugly library classes and URL literals for Bugly reporting/trace endpoints. No app-owned HTTP client call site or Char-Griller API hostname was found. The application class has no static `CrashReport.initCrashReport` call, and the merged manifest contains no Bugly initialization provider; no conclusion about runtime reporting can be made without running the APK.
+- This refines prior wording: “no app-owned vendor API call found” is supported; “no HTTP code/network activity exists” is not. The scan does not establish whether Bugly code is invoked reflectively or through dynamic configuration, nor what telemetry would be sent. APK remains uninstalled; no traffic capture or server impersonation was performed.
+- Re-supplied APK SHA-256 remains `bc5983764a8802927a3d7f13b9b2c2c821b4ddb72e4df38babccd93fd1bdb4d`. This finding changes only the static evidence record; no runtime code or network behavior changed.
+
 ## APK-derived fan and controller timer report — 5 Dec 2026 AWST
 
 - A deeper parser-to-UI static trace corrects the earlier status offset: packed unit/controller status is bytes 14–15, fan setting is bytes 16–17, and controller timer is bytes 4–5 in minutes (`0x1000` unset). Python, Android, PWA and MQTT expose read-only fan/timer reports; alarm stays unknown. The APK was not executed and the exact Auto-Kamado model/firmware has not been compared, so this remains static evidence.
