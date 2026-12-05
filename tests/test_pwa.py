@@ -41,13 +41,14 @@ class PwaTests(unittest.TestCase):
         self.assertIn('Saved in this browser on this device', html)
         self.assertIn('Graphs, session history and Home Assistant use Celsius', html)
         self.assertIn("localStorage?.getItem(`open-akorn-display-unit-v1:${location.origin}`)", script)
-        self.assertIn('valueC * 9 / 5 + 32', script)
-        self.assertIn("'open-akorn-shell-v15'", worker)
+        self.assertIn('window.OpenAkornTemperatureDisplay.format', script)
+        self.assertIn("'open-akorn-shell-v16'", worker)
+        self.assertIn('src="/temperature-display.js"', html)
         self.assertIn("localStorage?.getItem('open-akorn-chamber-alerts-v1')", script)
         self.assertIn("const summary = ['pit', 'probe1', 'probe2']", script)
 
     def test_app_shell_assets_are_served_but_status_is_not_cached(self):
-        for path in ('/', '/app.js', '/session-history.js', '/probe-target-alerts.js', '/chamber-drift-alerts.js', '/styles.css', '/service-worker.js',
+        for path in ('/', '/app.js', '/session-history.js', '/temperature-display.js', '/probe-target-alerts.js', '/chamber-drift-alerts.js', '/styles.css', '/service-worker.js',
                      '/icon.svg', '/icon-192.png', '/icon-512.png'):
             with self.subTest(path=path), urlopen(self.base + path, timeout=3) as response:
                 self.assertEqual(response.status, 200)
@@ -95,7 +96,7 @@ class PwaTests(unittest.TestCase):
         self.assertIn('id="probe1Target">—</strong> <span class="temperature-unit">', html)
         self.assertIn('id="probe2Target">—</strong> <span class="temperature-unit">', html)
         self.assertIn('step="0.1" required></label>', html)
-        self.assertIn('return displayed.toFixed(1);', script)
+        self.assertIn('return window.OpenAkornTemperatureDisplay.format(', script)
         self.assertIn("reading?.alarm === false ? 'Inactive' : 'Unknown'", script)
         self.assertIn("reading?.controller_error_code", script)
         self.assertIn('meaning unverified', script)
@@ -182,6 +183,7 @@ class PwaTests(unittest.TestCase):
         script = (root / 'pwa' / 'app.js').read_text()
         history = (root / 'pwa' / 'session-history.js').read_text()
         self.assertLess(html.index('/session-history.js'), html.index('/app.js'))
+        self.assertLess(html.index('/temperature-display.js'), html.index('/app.js'))
         self.assertIn('id="sessionList"', html)
         self.assertIn('id="exportSessionHistory"', html)
         self.assertIn('id="clearSessionHistory"', html)

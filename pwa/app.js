@@ -61,14 +61,14 @@ function temperature(value) {
 
 function displayUnitSuffix() { return preferredDisplayUnit === 'fahrenheit' ? '°F' : '°C'; }
 
-function displayTemperature(valueC) {
-  if (typeof valueC !== 'number' || !Number.isFinite(valueC)) return '—';
-  const displayed = preferredDisplayUnit === 'fahrenheit' ? valueC * 9 / 5 + 32 : valueC;
-  return displayed.toFixed(1);
+function displayTemperature(valueC, valueNative = null, nativeUnit = null) {
+  return window.OpenAkornTemperatureDisplay.format(
+    valueC, valueNative, nativeUnit, preferredDisplayUnit,
+  );
 }
 
-function displayTemperatureWithUnit(valueC) {
-  return `${displayTemperature(valueC)} ${displayUnitSuffix()}`;
+function displayTemperatureWithUnit(valueC, valueF = null, nativeUnit = null) {
+  return `${displayTemperature(valueC, valueF, nativeUnit)} ${displayUnitSuffix()}`;
 }
 
 function sanitisedDiagnostics(payload) {
@@ -146,9 +146,11 @@ function renderProbeTargetAlertControl() {
 
 function notifyProbeTargetReached(event) {
   if (!probeTargetAlertsEnabled || typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
+  const reading = latestStatusPayload?.reading;
+  const probe = reading?.[`probe${event.probeNumber}`];
   navigator.serviceWorker.ready
     .then((registration) => registration.showNotification(`Probe ${event.probeNumber} reached target`, {
-      body: `Reported target ${displayTemperatureWithUnit(event.targetC)} reached. Check the food with a separate thermometer; this is not a food-safety alert.`,
+      body: `Reported target ${displayTemperatureWithUnit(event.targetC, probe?.target_f, reading?.native_unit)} reached. Check the food with a separate thermometer; this is not a food-safety alert.`,
       icon: '/icon-192.png',
       tag: `open-akorn-probe-target-${event.probeNumber}`,
     }))
@@ -210,9 +212,13 @@ function renderChamberAlertConfig() {
       : 'Alerts are off.';
 }
 
-function setReading(currentId, targetId, probe) {
-  setTextIfChanged(document.querySelector(`#${currentId}`), displayTemperature(probe?.current_c));
-  setTextIfChanged(document.querySelector(`#${targetId}`), displayTemperature(probe?.target_c));
+function setReading(currentId, targetId, probe, nativeUnit) {
+  setTextIfChanged(document.querySelector(`#${currentId}`), displayTemperature(
+    probe?.current_c, probe?.current_f, nativeUnit,
+  ));
+  setTextIfChanged(document.querySelector(`#${targetId}`), displayTemperature(
+    probe?.target_c, probe?.target_f, nativeUnit,
+  ));
 }
 
 function renderCookTimer(now = Date.now()) {
@@ -409,12 +415,16 @@ function renderStatus(payload) {
   setTextIfChanged(ageText, live && typeof payload.age_seconds === 'number' ? `${Math.floor(payload.age_seconds)}s ago` : '—');
 
   const reading = live ? payload.reading : null;
-  setTextIfChanged(document.querySelector('#pitCurrent'), displayTemperature(reading?.pit?.current_c));
-  setTextIfChanged(document.querySelector('#pitTarget'), displayTemperature(reading?.pit?.target_c));
+  setTextIfChanged(document.querySelector('#pitCurrent'), displayTemperature(
+    reading?.pit?.current_c, reading?.pit?.current_f, nativeUnit,
+  ));
+  setTextIfChanged(document.querySelector('#pitTarget'), displayTemperature(
+    reading?.pit?.target_c, reading?.pit?.target_f, nativeUnit,
+  ));
   setTextIfChanged(document.querySelector('#pitUnit'), displayUnitSuffix());
   document.querySelectorAll('.temperature-unit').forEach((element) => setTextIfChanged(element, displayUnitSuffix()));
-  setReading('probe1Current', 'probe1Target', reading?.probe1);
-  setReading('probe2Current', 'probe2Target', reading?.probe2);
+  setReading('probe1Current', 'probe1Target', reading?.probe1, nativeUnit);
+  setReading('probe2Current', 'probe2Target', reading?.probe2, nativeUnit);
   setTextIfChanged(document.querySelector('#fanStatus'), reading?.fan_mode
     ? reading.fan_mode === 'manual' && typeof reading.fan_percent === 'number'
       ? `Manual · ${reading.fan_percent}% reported`
