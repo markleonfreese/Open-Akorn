@@ -1,5 +1,12 @@
 # Verification — 28 Nov 2026 AWST
 
+## Owner Auto-Kamado BLE observations and exact-unit display — 5 Dec 2026 AWST
+
+- Owner-reported live BLE checks: panel pit target 200°F displayed as 199.9°F in Open-Akorn; ordinary readings and both meat-probe values/targets tracked the panel with occasional ±0.1° display differences; observed panel-to-app delay was about 0.5 seconds. A controller fan change to level 5 still appeared as `Unknown`; the grill timer also remains unavailable. Owner screenshot shows live BLE, a fresh reading, Fahrenheit native unit, and probe 2 disconnected. Model/firmware and cold/fuel/heat state were not recorded, so this is user-observed behavior, not the completed supervised acceptance gate.
+- The tenth-degree difference is from the UI converting an already rounded canonical Celsius value back to Fahrenheit. Commit `2ec673f` displays the exact native integer when the dashboard matches the controller's native unit, while canonical Celsius telemetry/history remains unchanged. Added unit tests for 80°F/200°F exact display and for opposite-unit conversion.
+- Android intentionally closes TCP/BLE when the Activity backgrounds; this avoids maintaining an unseen connection. A manual **Reconnect to selected grill** button is now at the top of the dashboard so the owner need not scroll to the connection form. It uses the last selected transport and never reconnects automatically.
+- Fan and alarm bytes remain disputed/unknown, and controller timer bytes remain opaque; no app control commands are present. The current user's request for Celsius, fan, timer and other controller writes is recorded for separate review, but no writes are implemented. The physical acceptance conditions and exact firmware semantics are not yet established; keep using the OEM panel/app for controls.
+
 ## Android demo fixture recovery — 5 Dec 2026 AWST
 
 - Owner screenshot showed **SIMULATION · Unavailable**. The Android demo loader still searched for the old CSV row name and old column positions, while the shared fixture had gained provenance columns. The asset existed in the APK; the lookup mismatch caused the failure.
