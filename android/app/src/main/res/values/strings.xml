@@ -1,6 +1,7 @@
 <resources>
     <string name="app_name">Open-Akorn</string>
     <string name="export_diagnostics">Share connection diagnostics</string>
+    <string name="reconnect_selected_grill">Reconnect to selected grill</string>
     <string name="diagnostics_chooser">Share sanitised diagnostics</string>
     <string name="diagnostics_subject">Open-Akorn connection diagnostics</string>
     <string name="tcp_connection_lost_retrying">TCP status stopped. Retrying the read-only connection in %1$d seconds…</string>

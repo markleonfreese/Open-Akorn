@@ -20,6 +20,34 @@ class DisplayUnitTest {
     }
 
     @Test
+    fun nativeFahrenheitDisplayKeepsExactControllerIntegers() {
+        assertEquals(
+            200.0,
+            temperatureForDisplay(93.3, 200, "fahrenheit", DisplayUnit.FAHRENHEIT)!!,
+            0.0,
+        )
+        assertEquals(
+            80.0,
+            temperatureForDisplay(26.7, 80, "fahrenheit", DisplayUnit.FAHRENHEIT)!!,
+            0.0,
+        )
+    }
+
+    @Test
+    fun alternateDisplayStillUsesCanonicalCelsiusOnce() {
+        assertEquals(
+            26.7,
+            temperatureForDisplay(26.7, 80, "fahrenheit", DisplayUnit.CELSIUS)!!,
+            0.0,
+        )
+        assertEquals(
+            212.0,
+            temperatureForDisplay(100.0, 212, "celsius", DisplayUnit.FAHRENHEIT)!!,
+            0.0001,
+        )
+    }
+
+    @Test
     fun perConnectionKeysAreStableButDoNotStoreEndpointsAsPreferenceKeys() {
         val tcp = DisplayUnitPreferences.connectionKey("tcp", "192.168.1.50")
         assertEquals(tcp, DisplayUnitPreferences.connectionKey("tcp", "192.168.1.50"))

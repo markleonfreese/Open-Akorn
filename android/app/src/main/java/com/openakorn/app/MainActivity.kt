@@ -103,6 +103,7 @@ class MainActivity : Activity() {
     private var pendingBleName: String? = null
     private var pendingBleDiscovery = false
     private var bleConnectionAttempts = 0
+    private var lastConnectionTransport: GrillProfileTransport? = null
     private var demoReading: TelemetryReading? = null
     private var pendingCookSessionCsv: String? = null
     @Volatile private var activeSource = "none"
@@ -252,6 +253,13 @@ class MainActivity : Activity() {
         findViewById<Button>(R.id.demoSettingsButton).setOnClickListener { promptDemoScenario() }
         findViewById<Button>(R.id.disconnectButton).setOnClickListener { stopCurrentTransport("Disconnected.") }
         findViewById<Button>(R.id.exportDiagnosticsButton).setOnClickListener { shareSanitisedDiagnostics() }
+        findViewById<Button>(R.id.quickReconnectButton).setOnClickListener {
+            when (lastConnectionTransport) {
+                GrillProfileTransport.WIFI_TCP -> startTcpFromInput()
+                GrillProfileTransport.BLUETOOTH -> startBleFromInput()
+                null -> Unit
+            }
+        }
         findViewById<Button>(R.id.tcpButton).setOnClickListener { startTcpFromInput() }
         findViewById<Button>(R.id.bleButton).setOnClickListener { startBleFromInput() }
         findViewById<Button>(R.id.bleDiscoverButton).setOnClickListener { requestBleDiscovery() }
@@ -606,6 +614,7 @@ class MainActivity : Activity() {
 
     private fun startTcp(address: ByteArray) {
         stopTransportOnly()
+        lastConnectionTransport = GrillProfileTransport.WIFI_TCP
         displayConnectionKey = displayPreferenceKey(GrillProfileTransport.WIFI_TCP, ipInput.text.toString().trim())
         temperatureHistory.clear()
         activeSource = "tcp"
@@ -794,6 +803,7 @@ class MainActivity : Activity() {
             return
         }
         stopTransportOnly()
+        lastConnectionTransport = GrillProfileTransport.BLUETOOTH
         displayConnectionKey = displayPreferenceKey(GrillProfileTransport.BLUETOOTH, name)
         temperatureHistory.clear()
         activeSource = "ble"
@@ -808,6 +818,7 @@ class MainActivity : Activity() {
 
     private fun startBle(name: String) {
         stopTransportOnly()
+        lastConnectionTransport = GrillProfileTransport.BLUETOOTH
         displayConnectionKey = displayPreferenceKey(GrillProfileTransport.BLUETOOTH, name)
         temperatureHistory.clear()
         activeSource = "ble"
@@ -1095,6 +1106,8 @@ class MainActivity : Activity() {
         )
         renderCookTimer()
         val snapshot = store.snapshot(SystemClock.elapsedRealtime())
+        findViewById<Button>(R.id.quickReconnectButton).isEnabled =
+            lastConnectionTransport != null && snapshot.state !in setOf(LinkState.CONNECTING, LinkState.LIVE)
         renderProbeTargetAlertControl()
         if (snapshot.state == LinkState.LIVE && !snapshot.demo && snapshot.reading != null) {
             if (probeTargetAlertsEnabled) {
@@ -1169,12 +1182,51 @@ class MainActivity : Activity() {
             }
             return
         }
-        pitCurrent.setTextIfChanged(displayTemperature(reading.pit.currentC, displayUnit))
-        pitTarget.setTextIfChanged(getString(R.string.target_value, displayTemperature(reading.pit.targetC, displayUnit)))
-        probe1Current.setTextIfChanged(displayTemperature(reading.probe1.currentC, displayUnit))
-        probe1Target.setTextIfChanged(getString(R.string.target_value, displayTemperature(reading.probe1.targetC, displayUnit)))
-        probe2Current.setTextIfChanged(displayTemperature(reading.probe2.currentC, displayUnit))
-        probe2Target.setTextIfChanged(getString(R.string.target_value, displayTemperature(reading.probe2.targetC, displayUnit)))
+        pitCurrent.setTextIfChanged(displayTemperature(
+            probe = reading.pit,
+            target = false,
+            nativeUnit = reading.nativeUnit,
+            unit = displayUnit,
+        ))
+        pitTarget.setTextIfChanged(getString(
+            R.string.target_value,
+            displayTemperature(
+                probe = reading.pit,
+                target = true,
+                nativeUnit = reading.nativeUnit,
+                unit = displayUnit,
+            ),
+        ))
+        probe1Current.setTextIfChanged(displayTemperature(
+            probe = reading.probe1,
+            target = false,
+            nativeUnit = reading.nativeUnit,
+            unit = displayUnit,
+        ))
+        probe1Target.setTextIfChanged(getString(
+            R.string.target_value,
+            displayTemperature(
+                probe = reading.probe1,
+                target = true,
+                nativeUnit = reading.nativeUnit,
+                unit = displayUnit,
+            ),
+        ))
+        probe2Current.setTextIfChanged(displayTemperature(
+            probe = reading.probe2,
+            target = false,
+            nativeUnit = reading.nativeUnit,
+            unit = displayUnit,
+        ))
+        probe2Target.setTextIfChanged(getString(
+            R.string.target_value,
+            displayTemperature(
+                probe = reading.probe2,
+                target = true,
+                nativeUnit = reading.nativeUnit,
+                unit = displayUnit,
+            ),
+        ))
         val unitLabel = when (reading.nativeUnit) {
             "celsius" -> getString(R.string.celsius)
             "fahrenheit" -> getString(R.string.fahrenheit)
@@ -1552,9 +1604,18 @@ class MainActivity : Activity() {
         cookTimerText.setTextIfChanged(getString(R.string.timer_remaining, formatted))
     }
 
-    private fun displayTemperature(valueC: Double?, unit: DisplayUnit): String {
-        if (valueC == null || !valueC.isFinite()) return getString(R.string.temperature_missing, unit.suffix)
-        val converted = unit.fromCelsius(valueC)
+    private fun displayTemperature(
+        probe: ProbeReading,
+        target: Boolean,
+        nativeUnit: String,
+        unit: DisplayUnit,
+    ): String {
+        val converted = temperatureForDisplay(
+            valueC = if (target) probe.targetC else probe.currentC,
+            valueF = if (target) probe.targetF else probe.currentF,
+            nativeUnit = nativeUnit,
+            displayUnit = unit,
+        ) ?: return getString(R.string.temperature_missing, unit.suffix)
         return getString(
             R.string.temperature_value,
             String.format(Locale.getDefault(), "%.1f", converted),

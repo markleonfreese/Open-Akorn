@@ -105,6 +105,17 @@ class AndroidLayoutContractTests(unittest.TestCase):
                     self.assertTrue(value.endswith('dp'), f'{node.tag} height must use dp')
                     self.assertGreaterEqual(float(value[:-2]), 48)
 
+    def test_dashboard_has_a_manual_quick_reconnect_action(self):
+        dashboard = self.panels['monitor_dashboard']
+        reconnect = next(
+            node for node in dashboard.iter('Button')
+            if node.attrib.get(ANDROID + 'id') == '@+id/quickReconnectButton'
+        )
+        self.assertEqual(reconnect.attrib[ANDROID + 'text'], '@string/reconnect_selected_grill')
+        self.assertEqual(reconnect.attrib[ANDROID + 'layout_height'], '48dp')
+        activity = (ROOT / 'android/app/src/main/java/com/openakorn/app/MainActivity.kt').read_text()
+        self.assertIn('quickReconnectButton).setOnClickListener', activity)
+
     def test_wifi_setup_explains_manual_ip_and_existing_network_requirement(self):
         setup_texts = [node.attrib.get(ANDROID + 'text') for node in self.panels['connection_setup'].iter()]
         self.assertIn('@string/wifi_connection_help', setup_texts)

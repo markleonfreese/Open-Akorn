@@ -18,6 +18,26 @@ enum class DisplayUnit(val key: String, val label: String, val suffix: String) {
     }
 }
 
+/** Use exact native integers when displaying the controller's own unit. */
+internal fun temperatureForDisplay(
+    valueC: Double?,
+    valueF: Int?,
+    nativeUnit: String,
+    displayUnit: DisplayUnit,
+): Double? {
+    if (valueC == null || !valueC.isFinite()) {
+        return valueF?.toDouble()?.takeIf {
+            displayUnit == DisplayUnit.FAHRENHEIT && nativeUnit == "fahrenheit"
+        }
+    }
+    return when {
+        displayUnit == DisplayUnit.FAHRENHEIT && nativeUnit == "fahrenheit" && valueF != null ->
+            valueF.toDouble()
+        displayUnit == DisplayUnit.CELSIUS && nativeUnit == "celsius" -> valueC
+        else -> displayUnit.fromCelsius(valueC)
+    }
+}
+
 /** Per-grill display choices are local only; canonical telemetry remains Celsius. */
 class DisplayUnitPreferences(private val preferences: SharedPreferences) {
     fun get(connectionKey: String): DisplayUnit =
