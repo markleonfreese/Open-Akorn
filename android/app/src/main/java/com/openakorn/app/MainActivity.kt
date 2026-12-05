@@ -44,6 +44,7 @@ import java.util.Date
 import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.ConcurrentHashMap
 
 class MainActivity : Activity() {
     private val handler = Handler(Looper.getMainLooper())
@@ -100,6 +101,7 @@ class MainActivity : Activity() {
     @Volatile private var tcpMonitor: TcpMonitor? = null
     @Volatile private var bleGatt: BluetoothGatt? = null
     @Volatile private var bleSession = 0L
+    private val bleFrameAssemblers = ConcurrentHashMap<BluetoothGatt, BleStatusFrameAssembler>()
     private var tcpStop = AtomicBoolean(true)
     private var bleScanner: BluetoothLeScanner? = null
     private var bleScanCallback: ScanCallback? = null
@@ -1083,15 +1085,9 @@ class MainActivity : Activity() {
     }
 
     private fun handleNotification(gatt: BluetoothGatt, value: ByteArray) {
-        try {
-            val reading = AkornProtocol.decodeBle(value)
-            handler.post {
-                if (isCurrentGatt(gatt)) {
-                    store.publish(reading, "ble", demo = false, nowMillis = SystemClock.elapsedRealtime())
-                    showDetail("Read-only Bluetooth status • fresh notification received")
-                    render()
-                }
-            }
+        if (!isCurrentGatt(gatt)) return
+        val readings = try {
+            bleFrameAssemblers.computeIfAbsent(gatt) { BleStatusFrameAssembler() }.accept(value)
         } catch (_: IllegalArgumentException) {
             handler.post {
                 if (isCurrentGatt(gatt)) {
@@ -1099,6 +1095,17 @@ class MainActivity : Activity() {
                     showDetail("An invalid status notification arrived; the previous reading was cleared.")
                     render()
                 }
+            }
+            return
+        }
+        if (readings.isEmpty()) return
+        handler.post {
+            if (isCurrentGatt(gatt)) {
+                readings.forEach { reading ->
+                    store.publish(reading, "ble", demo = false, nowMillis = SystemClock.elapsedRealtime())
+                }
+                showDetail("Read-only Bluetooth status • fresh notification received")
+                render()
             }
         }
     }
@@ -1116,6 +1123,7 @@ class MainActivity : Activity() {
     }
 
     private fun closeGatt(gatt: BluetoothGatt) {
+        bleFrameAssemblers.remove(gatt)?.reset()
         try {
             gatt.disconnect()
         } catch (_: SecurityException) {

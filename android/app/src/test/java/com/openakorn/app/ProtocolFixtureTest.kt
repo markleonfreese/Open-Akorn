@@ -68,6 +68,48 @@ class ProtocolFixtureTest {
     }
 
     @Test
+    fun bleFrameAssemblerMatchesSharedSyntheticChunkFixtures() {
+        val root = File(requireNotNull(System.getProperty("openAkornRoot")))
+        val rows = File(root, "protocol-fixtures/ble-notifications.csv").readLines().drop(1)
+        assertEquals(7, rows.size)
+        val assemblers = mutableMapOf<String, BleStatusFrameAssembler>()
+
+        rows.forEach { line ->
+            val columns = line.split(',')
+            val session = columns[0]
+            val provenance = columns[2]
+            val chunk = AkornProtocol.fromHex(columns[3])
+            val expectedCount = columns[4]
+            val expectedUnits = columns.getOrNull(5)?.takeIf { it.isNotEmpty() }
+            val assembler = assemblers.getOrPut(session) { BleStatusFrameAssembler() }
+            assertEquals(true, provenance in setOf("synthetic-apk-derived-2.0.8", "synthetic-invalid"))
+
+            if (expectedCount == "error") {
+                assertThrows("$session must fail closed", IllegalArgumentException::class.java) {
+                    assembler.accept(chunk)
+                }
+            } else {
+                val readings = assembler.accept(chunk)
+                assertEquals("$session frame count", expectedCount.toInt(), readings.size)
+                if (expectedUnits != null) {
+                    assertEquals(expectedUnits.split('|'), readings.map { it.nativeUnit })
+                }
+            }
+        }
+    }
+
+    @Test
+    fun bleFrameAssemblerClearsInvalidPartialDataBeforeNextFrame() {
+        val assembler = BleStatusFrameAssembler()
+        assertThrows(IllegalArgumentException::class.java) {
+            assembler.accept(byteArrayOf(0xff.toByte()))
+        }
+        assertEquals(1, assembler.accept(
+            AkornProtocol.fromHex(AkornProtocol.BLE_STATUS_HEADER_HEX + "006900e110000045006003e81000100010321100"),
+        ).size)
+    }
+
+    @Test
     fun androidDemoLoadsTheNamedSyntheticTcpFixture() {
         val root = File(requireNotNull(System.getProperty("openAkornRoot")))
         val reading = File(root, "protocol-fixtures/status.csv").useLines { lines ->

@@ -1,0 +1,8 @@
+session,sequence,provenance,chunk_hex,expected_readings,expected_units
+celsius-split,0,synthetic-apk-derived-2.0.8,001914000064006e10000014002303,0,
+celsius-split,1,synthetic-apk-derived-2.0.8,e81000113210321100,1,celsius
+header-split,0,synthetic-apk-derived-2.0.8,0019,0,
+header-split,1,synthetic-apk-derived-2.0.8,14000064006e10000014002303e81000113210321100,1,celsius
+coalesced-units,0,synthetic-apk-derived-2.0.8,00191400006900e110000045006003e81000100010321100001914000064006e10000014002303e81000113210321100,2,fahrenheit|celsius
+bad-header,0,synthetic-invalid,ff,error,
+unknown-unit,0,synthetic-invalid,00191400006900e110000045006003e81000120010321100,error,

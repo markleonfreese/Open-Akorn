@@ -5,10 +5,11 @@ import threading
 import time
 from contextlib import redirect_stdout
 from io import BytesIO, StringIO
+from pathlib import Path
 from types import SimpleNamespace
 
 from monitor import (BLE_STATUS_HEADER, BLE_STATUS_SERVICE_UUID, BLE_STATUS_UUID,
-                     FRAME, Snapshot,
+                     BleStatusFrameAssembler, FRAME, Snapshot,
                      decode, decode_ble_status_notification, demo_reading, read_frames,
                      receive, receive_ble, receive_ble_worker)
 
@@ -116,6 +117,31 @@ class MonitorTests(unittest.TestCase):
                         b'\xff' * 4 + FRAME):
             with self.subTest(payload=payload.hex()), self.assertRaises(ValueError):
                 decode_ble_status_notification(payload)
+
+    def test_ble_frame_assembler_matches_shared_synthetic_chunk_fixtures(self):
+        fixture = Path(__file__).parents[1] / 'protocol-fixtures' / 'ble-notifications.csv'
+        assemblers = {}
+        rows = fixture.read_text().splitlines()[1:]
+        self.assertEqual(7, len(rows))
+        for line in rows:
+            session, _sequence, provenance, chunk_hex, expected_count, expected_units = line.split(',')
+            self.assertIn(provenance, ('synthetic-apk-derived-2.0.8', 'synthetic-invalid'))
+            assembler = assemblers.setdefault(session, BleStatusFrameAssembler())
+            chunk = bytes.fromhex(chunk_hex)
+            if expected_count == 'error':
+                with self.subTest(session=session), self.assertRaises(ValueError):
+                    assembler.accept(chunk)
+                continue
+            readings = assembler.accept(chunk)
+            self.assertEqual(int(expected_count), len(readings), session)
+            if expected_units:
+                self.assertEqual(expected_units.split('|'), [value['native_unit'] for value in readings])
+
+    def test_ble_frame_assembler_clears_invalid_partial_data_before_next_frame(self):
+        assembler = BleStatusFrameAssembler()
+        with self.assertRaisesRegex(ValueError, 'header'):
+            assembler.accept(b'\xff')
+        self.assertEqual([decode(FRAME, 20)], assembler.accept(BLE_STATUS_HEADER + FRAME))
 
     def test_stale_and_disconnected_never_live(self):
         state = Snapshot()
@@ -286,7 +312,9 @@ class BleTests(unittest.IsolatedAsyncioTestCase):
 
             async def start_notify(self, characteristic, callback):
                 calls['characteristic'] = characteristic
-                callback(characteristic, BLE_STATUS_HEADER + FRAME)
+                notification = BLE_STATUS_HEADER + FRAME
+                callback(characteristic, notification[:15])
+                callback(characteristic, notification[15:])
                 calls['disconnected_callback'](self)
 
         api = SimpleNamespace(BleakScanner=FakeScanner, BleakClient=FakeClient)

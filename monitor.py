@@ -140,6 +140,41 @@ def decode_ble_status_notification(payload):
     return decode(payload[4:], 20)
 
 
+class BleStatusFrameAssembler:
+    """Reassemble fixed BLE envelopes without scanning or guessing boundaries."""
+
+    def __init__(self):
+        self._pending = bytearray()
+
+    def accept(self, chunk):
+        if not chunk:
+            return []
+        incoming = bytes(self._pending) + bytes(chunk)
+        self._pending.clear()
+        readings = []
+        offset = 0
+        try:
+            while offset < len(incoming):
+                available = len(incoming) - offset
+                prefix_length = min(available, len(BLE_STATUS_HEADER))
+                if incoming[offset:offset + prefix_length] != BLE_STATUS_HEADER[:prefix_length]:
+                    raise ValueError('unexpected BLE status header')
+                if available < 24:
+                    self._pending.extend(incoming[offset:])
+                    break
+                readings.append(decode_ble_status_notification(incoming[offset:offset + 24]))
+                offset += 24
+        except ValueError:
+            # Fail closed and discard partial bytes; never search for a guessed
+            # header inside an invalid chunk.
+            self._pending.clear()
+            raise
+        return readings
+
+    def reset(self):
+        self._pending.clear()
+
+
 def read_frames(stream, size):
     if size == 16:
         raise AmbiguousStatusProfileError(
@@ -288,15 +323,19 @@ async def receive_ble(device_name, state, bleak_api=None, scan_timeout=10, statu
             if not properties.intersection({'notify', 'indicate'}):
                 raise OSError('expected notifiable BLE status characteristic not found')
 
+            assembler = BleStatusFrameAssembler()
+
             def on_notification(_sender, data):
                 try:
-                    value = decode_ble_status_notification(bytes(data))
+                    values = assembler.accept(bytes(data))
                 except ValueError as exc:
                     print('Ignoring invalid BLE status:', exc, flush=True)
                     state.reject('invalid-status-frame')
                     return
-                state.publish(value)
-                received.set()
+                for value in values:
+                    state.publish(value)
+                if values:
+                    received.set()
 
             received = asyncio.Event()
             await client.start_notify(characteristic, on_notification)

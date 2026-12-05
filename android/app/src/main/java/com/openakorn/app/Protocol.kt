@@ -167,6 +167,55 @@ object AkornProtocol {
     }
 }
 
+/**
+ * Reassembles the fixed BLE envelope when a platform delivers it in chunks.
+ * The wrapper and decoder remain strict: no byte-scanning or heuristic resync.
+ */
+class BleStatusFrameAssembler {
+    private val header = AkornProtocol.fromHex(AkornProtocol.BLE_STATUS_HEADER_HEX)
+    private val frameLength = header.size + AkornProtocol.DEFAULT_FRAME_SIZE
+    private var buffered = byteArrayOf()
+
+    @Synchronized
+    fun accept(chunk: ByteArray): List<TelemetryReading> {
+        if (chunk.isEmpty()) return emptyList()
+        val incoming = buffered + chunk
+        buffered = byteArrayOf()
+        val readings = mutableListOf<TelemetryReading>()
+        var offset = 0
+        try {
+            while (offset < incoming.size) {
+                val available = incoming.size - offset
+                val prefixLength = minOf(available, header.size)
+                for (index in 0 until prefixLength) {
+                    require(incoming[offset + index] == header[index]) {
+                        "Unexpected BLE status header"
+                    }
+                }
+                if (available < frameLength) {
+                    buffered = incoming.copyOfRange(offset, incoming.size)
+                    break
+                }
+                readings += AkornProtocol.decodeBle(
+                    incoming.copyOfRange(offset, offset + frameLength),
+                )
+                offset += frameLength
+            }
+        } catch (error: IllegalArgumentException) {
+            // Discard the entire partial batch so an invalid prefix cannot
+            // contaminate the next notification or be silently resynchronised.
+            buffered = byteArrayOf()
+            throw error
+        }
+        return readings
+    }
+
+    @Synchronized
+    fun reset() {
+        buffered = byteArrayOf()
+    }
+}
+
 /** Fixed-length stream reader that preserves a partial frame across socket timeouts. */
 class FixedFrameReader(private val frameSize: Int) {
     private val buffer = ByteArray(frameSize)

@@ -44,7 +44,7 @@ The separately sourced BLE path needs the optional [Bleak](https://bleak.readthe
 ```sh
 python monitor.py --ble-name 'Akorn-EXACT-NAME'
 ```
-Before subscribing, the monitor requires the expected `0xAAAA` service to contain the `0xBBB1` status characteristic with a notify/indicate capability. It passes that exact characteristic to Bleak, avoiding an ambiguous characteristic-only lookup. This UUID relationship comes from the cited protocol research and remains unverified on a physical AKORN. The path does not provision, pair by PIN, or send controller commands. If the service, characteristic, or status payload differs, the dashboard stays disconnected. BLE behavior is mock-tested only; no physical device has been checked.
+Before subscribing, the monitor requires the expected `0xAAAA` service to contain the `0xBBB1` status characteristic with a notify/indicate capability. It passes that exact characteristic to Bleak, avoiding an ambiguous characteristic-only lookup. The fixed 24-byte wrapper is reassembled across callback chunks; readings are published only after a complete wrapper and strict payload decode. A bad header or disputed/unknown unit clears pending bytes, with no byte-scanning or guessed resynchronisation. This UUID relationship comes from the cited protocol research and remains unverified on a physical AKORN. The path does not provision, pair by PIN, or send controller commands. If the service, characteristic, or status payload differs, the dashboard stays disconnected. BLE behavior is mock-tested only; no physical device has been checked.
 
 ## Cold-grill hardware experiment
 
