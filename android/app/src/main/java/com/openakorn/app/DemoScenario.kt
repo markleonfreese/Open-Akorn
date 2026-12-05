@@ -33,6 +33,12 @@ data class DemoScenario(
     val probe1Disconnected: Boolean = false,
     val probe2Disconnected: Boolean = false,
     val alarmActive: Boolean = false,
+    val nativeUnit: String = "fahrenheit",
+    val fanMode: String? = null,
+    val fanPercent: Int? = null,
+    val controllerTimerMinutes: Int? = null,
+    val controllerErrorCode: String? = null,
+    val controllerState: String? = null,
 ) {
     init {
         listOf(pitC, pitTargetC, probe1C, probe1TargetC, probe2C, probe2TargetC).forEach {
@@ -40,13 +46,39 @@ data class DemoScenario(
                 "Simulated temperature must be between $MIN_C and $MAX_C °C"
             }
         }
+        require(nativeUnit == "celsius" || nativeUnit == "fahrenheit") {
+            "Simulated native unit must be Celsius or Fahrenheit"
+        }
+        require(fanMode == null || fanMode in setOf("off", "auto", "manual")) {
+            "Simulated fan mode is invalid"
+        }
+        require((fanMode == "manual" && fanPercent != null && fanPercent in 1..100) ||
+            (fanMode != "manual" && fanPercent == null)) {
+            "Manual fan report requires 1 to 100 percent"
+        }
+        require(controllerTimerMinutes == null || controllerTimerMinutes in 0..1440) {
+            "Simulated controller timer must be between 0 and 1440 minutes"
+        }
+        require(controllerErrorCode == null || controllerErrorCode in setOf("ErH", "ErP", "ErF")) {
+            "Simulated controller message is invalid"
+        }
+        require(controllerState == null || controllerState in setOf("on", "off")) {
+            "Simulated controller state is invalid"
+        }
     }
 
     fun applyTo(base: TelemetryReading): TelemetryReading = base.copy(
-        pit = probe(pitC, pitTargetC, disconnected = false),
-        probe1 = probe(probe1C, probe1TargetC, probe1Disconnected),
-        probe2 = probe(probe2C, probe2TargetC, probe2Disconnected),
+        pit = probe(pitC, pitTargetC, disconnected = false, nativeUnit = nativeUnit),
+        probe1 = probe(probe1C, probe1TargetC, probe1Disconnected, nativeUnit),
+        probe2 = probe(probe2C, probe2TargetC, probe2Disconnected, nativeUnit),
         alarm = alarmActive,
+        nativeUnit = nativeUnit,
+        fanMode = fanMode,
+        fanPercent = fanPercent,
+        controllerTimerMinutes = controllerTimerMinutes,
+        timerRaw = null,
+        controllerErrorCode = controllerErrorCode,
+        controllerState = controllerState,
     )
 
     companion object {
@@ -63,20 +95,36 @@ data class DemoScenario(
             probe1Disconnected = reading.probe1.currentC == null,
             probe2Disconnected = reading.probe2.currentC == null,
             alarmActive = reading.alarm == true,
+            nativeUnit = reading.nativeUnit,
+            fanMode = reading.fanMode,
+            fanPercent = reading.fanPercent,
+            controllerTimerMinutes = reading.controllerTimerMinutes,
+            controllerErrorCode = reading.controllerErrorCode,
+            controllerState = reading.controllerState,
         )
 
         private fun probe(
             currentC: Double,
             targetC: Double,
             disconnected: Boolean,
+            nativeUnit: String,
         ): ProbeReading {
             if (disconnected) return ProbeReading(null, null, null, null)
-            val currentF = fahrenheit(currentC)
-            val targetF = fahrenheit(targetC)
-            return ProbeReading(currentF, celsius(currentF), targetF, celsius(targetF))
+            val current = reportedTemperature(currentC, nativeUnit)
+            val target = reportedTemperature(targetC, nativeUnit)
+            return ProbeReading(current.first, current.second, target.first, target.second)
         }
 
         private fun fahrenheit(celsius: Double): Int = (celsius * 9 / 5 + 32).roundToInt()
+
+        private fun reportedTemperature(celsius: Double, nativeUnit: String): Pair<Int, Double> =
+            if (nativeUnit == "celsius") {
+                val nativeC = celsius.roundToInt()
+                fahrenheit(nativeC.toDouble()) to nativeC.toDouble()
+            } else {
+                val nativeF = fahrenheit(celsius)
+                nativeF to celsius(nativeF)
+            }
 
         private fun celsius(fahrenheit: Int): Double =
             (((fahrenheit - 32) * 50.0 / 9.0).roundToInt() / 10.0)

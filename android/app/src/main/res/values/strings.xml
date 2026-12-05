@@ -123,13 +123,20 @@
     <string name="try_demo">Try demo</string>
     <string name="configure_demo">Configure simulation</string>
     <string name="demo_settings_title">Configure simulated grill</string>
-    <string name="demo_settings_help">Local sample data only. No grill connects or changes. Enter temperatures in Celsius from -17.8 to 398.9.</string>
+    <string name="demo_settings_help">Simulation only. These settings never connect to or change a grill. Enter temperatures in Celsius from -17.8 to 398.9; choose the simulated controller unit and status reports below.</string>
     <string name="demo_pit_current">Pit current °C</string>
     <string name="demo_pit_target">Pit target °C</string>
     <string name="demo_probe1_current">Probe 1 current °C</string>
     <string name="demo_probe1_target">Probe 1 target °C</string>
     <string name="demo_probe2_current">Probe 2 current °C</string>
     <string name="demo_probe2_target">Probe 2 target °C</string>
+    <string name="demo_native_unit">Simulated controller temperature unit</string>
+    <string name="demo_fan_report">Simulated fan report</string>
+    <string name="demo_fan_percent">Simulated manual fan percent (1–100)</string>
+    <string name="demo_controller_timer">Simulated controller timer in minutes (blank = not reported)</string>
+    <string name="demo_controller_message">Simulated controller message</string>
+    <string name="demo_controller_state">Simulated controller state</string>
+    <string name="demo_invalid_report">Enter a manual fan value from 1 to 100 and a timer from 0 to 1440 minutes.</string>
     <string name="demo_probe1_disconnected">Probe 1 disconnected</string>
     <string name="demo_probe2_disconnected">Probe 2 disconnected</string>
     <string name="demo_alarm_active">Alarm active</string>
@@ -138,6 +145,27 @@
     <string name="demo_connection_failed">SIMULATION — connection unavailable; no telemetry received.</string>
     <string name="demo_fixture_unavailable">The bundled demo fixture could not be read.</string>
     <string name="run_simulation">Run simulation</string>
+    <string-array name="demo_unit_options">
+        <item>Fahrenheit</item>
+        <item>Celsius</item>
+    </string-array>
+    <string-array name="demo_fan_mode_options">
+        <item>Not reported</item>
+        <item>Off (simulated)</item>
+        <item>Auto (simulated)</item>
+        <item>Manual (simulated)</item>
+    </string-array>
+    <string-array name="demo_controller_message_options">
+        <item>Not reported</item>
+        <item>ErH (meaning unverified)</item>
+        <item>ErP (meaning unverified)</item>
+        <item>ErF (meaning unverified)</item>
+    </string-array>
+    <string-array name="demo_controller_state_options">
+        <item>Not reported</item>
+        <item>Off (simulated)</item>
+        <item>On (simulated)</item>
+    </string-array>
     <string name="disconnect">Disconnect</string>
     <string name="connect_by_wifi">Connect by Wi-Fi</string>
     <string name="wifi_connection_help">Use the device list in your router to find the grill IP address. The grill must already be connected to your Wi-Fi. Open-Akorn does not set up Wi-Fi.</string>

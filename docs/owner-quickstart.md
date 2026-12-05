@@ -28,7 +28,7 @@ python3 monitor.py --demo --demo-pit-c 110 --demo-pit-target-c 121.1 \
   --demo-disconnect-probe 2 --demo-alarm
 ```
 
-Use `--demo-connection-failure` to show startup without telemetry, or `--demo-disconnect-after 20` to show readings disappear after about 20 seconds. Temperatures accept -17.8 to 398.9°C. On Windows replace `python3` with `py -3`. These scenarios are synthetic and apply to the Python/PWA gateway. On Android, tap **Configure simulation**, set Celsius readings, choose probe/alarm/connection states, then tap **Run simulation**. **Try demo** still opens the shared default fixture. No simulation option connects to or changes a grill.
+Use `--demo-connection-failure` to show startup without telemetry, or `--demo-disconnect-after 20` to show readings disappear after about 20 seconds. Temperatures accept -17.8 to 398.9°C. On Windows replace `python3` with `py -3`. These scenarios are synthetic and apply to the Python/PWA gateway. On Android, tap **Configure simulation** to set Celsius inputs, simulated native unit, reported fan state/percent, controller timer, controller message/state, probe disconnection, alarm and connection failure, then tap **Run simulation**. The timer and status options are display data only; they do not define or send controller protocol commands. **Try demo** still opens the shared default fixture. No simulation option connects to or changes a grill.
 
 ## 2. Install the Android preview
 

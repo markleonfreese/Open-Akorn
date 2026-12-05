@@ -26,14 +26,16 @@ import android.os.Looper
 import android.os.SystemClock
 import android.view.View
 import android.view.ViewGroup
+import android.text.InputType
+import android.widget.TextView
+import android.widget.Toast
+import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
-import android.text.InputType
-import android.widget.TextView
-import android.widget.Toast
+import android.widget.Spinner
 import java.net.SocketTimeoutException
 import java.text.DecimalFormatSymbols
 import java.text.DateFormat
@@ -399,12 +401,97 @@ class MainActivity : Activity() {
                 ))
             }
         }
+        fun optionalIntegerField(labelId: Int, value: Int?): EditText {
+            val fieldId = View.generateViewId()
+            val label = TextView(this).apply {
+                text = getString(labelId)
+                textSize = 14f
+                labelFor = fieldId
+            }
+            form.addView(label, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            ))
+            return EditText(this).apply {
+                id = fieldId
+                setText(value?.toString().orEmpty())
+                inputType = InputType.TYPE_CLASS_NUMBER
+                setSingleLine(true)
+                form.addView(this, LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                ))
+            }
+        }
+        fun choiceField(labelId: Int, entries: Array<String>, selectedIndex: Int): Spinner {
+            val fieldId = View.generateViewId()
+            val label = TextView(this).apply {
+                text = getString(labelId)
+                textSize = 14f
+                labelFor = fieldId
+            }
+            form.addView(label, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            ))
+            return Spinner(this).apply {
+                id = fieldId
+                adapter = ArrayAdapter(
+                    this@MainActivity,
+                    android.R.layout.simple_spinner_item,
+                    entries,
+                ).also { it.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item) }
+                setSelection(selectedIndex)
+                form.addView(this, LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                ))
+            }
+        }
         val pit = numberField(R.string.demo_pit_current, defaults.pitC)
         val pitTarget = numberField(R.string.demo_pit_target, defaults.pitTargetC)
         val probe1 = numberField(R.string.demo_probe1_current, defaults.probe1C)
         val probe1Target = numberField(R.string.demo_probe1_target, defaults.probe1TargetC)
         val probe2 = numberField(R.string.demo_probe2_current, defaults.probe2C)
         val probe2Target = numberField(R.string.demo_probe2_target, defaults.probe2TargetC)
+        val unitOptions = resources.getStringArray(R.array.demo_unit_options)
+        val nativeUnit = choiceField(
+            R.string.demo_native_unit,
+            unitOptions,
+            if (defaults.nativeUnit == "celsius") 1 else 0,
+        )
+        val fanOptions = resources.getStringArray(R.array.demo_fan_mode_options)
+        val fanSelection = when (defaults.fanMode) {
+            "off" -> 1
+            "auto" -> 2
+            "manual" -> 3
+            else -> 0
+        }
+        val fanMode = choiceField(R.string.demo_fan_report, fanOptions, fanSelection)
+        val fanPercent = optionalIntegerField(R.string.demo_fan_percent, defaults.fanPercent ?: 5)
+        val controllerTimer = optionalIntegerField(
+            R.string.demo_controller_timer,
+            defaults.controllerTimerMinutes,
+        )
+        val messageOptions = resources.getStringArray(R.array.demo_controller_message_options)
+        val messageSelection = when (defaults.controllerErrorCode) {
+            "ErH" -> 1
+            "ErP" -> 2
+            "ErF" -> 3
+            else -> 0
+        }
+        val controllerMessage = choiceField(
+            R.string.demo_controller_message,
+            messageOptions,
+            messageSelection,
+        )
+        val stateOptions = resources.getStringArray(R.array.demo_controller_state_options)
+        val stateSelection = when (defaults.controllerState) {
+            "off" -> 1
+            "on" -> 2
+            else -> 0
+        }
+        val controllerState = choiceField(R.string.demo_controller_state, stateOptions, stateSelection)
         val disconnected1 = CheckBox(this).apply {
             text = getString(R.string.demo_probe1_disconnected)
             isChecked = defaults.probe1Disconnected
@@ -448,6 +535,23 @@ class MainActivity : Activity() {
                     return@setPositiveButton
                 }
                 val values = temperatures.filterNotNull()
+                val simulatedFanMode = when (fanMode.selectedItemPosition) {
+                    1 -> "off"
+                    2 -> "auto"
+                    3 -> "manual"
+                    else -> null
+                }
+                val simulatedFanPercent = if (simulatedFanMode == "manual") {
+                    fanPercent.text.toString().trim().toIntOrNull()?.takeIf { it in 1..100 }
+                } else null
+                val simulatedTimer = controllerTimer.text.toString().trim()
+                    .takeIf { it.isNotEmpty() }?.toIntOrNull()
+                if ((simulatedFanMode == "manual" && simulatedFanPercent == null) ||
+                    (controllerTimer.text.toString().trim().isNotEmpty() &&
+                        (simulatedTimer == null || simulatedTimer !in 0..1440))) {
+                    Toast.makeText(this, R.string.demo_invalid_report, Toast.LENGTH_LONG).show()
+                    return@setPositiveButton
+                }
                 try {
                     startDemo(
                         DemoScenario(
@@ -460,6 +564,21 @@ class MainActivity : Activity() {
                             probe1Disconnected = disconnected1.isChecked,
                             probe2Disconnected = disconnected2.isChecked,
                             alarmActive = alarm.isChecked,
+                            nativeUnit = if (nativeUnit.selectedItemPosition == 1) "celsius" else "fahrenheit",
+                            fanMode = simulatedFanMode,
+                            fanPercent = simulatedFanPercent,
+                            controllerTimerMinutes = simulatedTimer,
+                            controllerErrorCode = when (controllerMessage.selectedItemPosition) {
+                                1 -> "ErH"
+                                2 -> "ErP"
+                                3 -> "ErF"
+                                else -> null
+                            },
+                            controllerState = when (controllerState.selectedItemPosition) {
+                                1 -> "off"
+                                2 -> "on"
+                                else -> null
+                            },
                         ),
                         connectionFailure = connectionFailure.isChecked,
                     )
