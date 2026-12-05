@@ -116,6 +116,21 @@ class AndroidLayoutContractTests(unittest.TestCase):
         activity = (ROOT / 'android/app/src/main/java/com/openakorn/app/MainActivity.kt').read_text()
         self.assertIn('quickReconnectButton).setOnClickListener', activity)
 
+    def test_android_reconnects_previous_read_only_transport_on_foreground(self):
+        activity = (ROOT / 'android/app/src/main/java/com/openakorn/app/MainActivity.kt').read_text()
+        on_start = re.search(r'override fun onStart\(\) \{(?P<body>.*?)\n    \}', activity, re.DOTALL)
+        on_stop = re.search(r'override fun onStop\(\) \{(?P<body>.*?)\n    \}', activity, re.DOTALL)
+        reconnect = re.search(r'private fun reconnectSelectedTransport\(\) \{(?P<body>.*?)\n    \}', activity, re.DOTALL)
+        self.assertIsNotNone(on_start)
+        self.assertIsNotNone(on_stop)
+        self.assertIsNotNone(reconnect)
+        self.assertIn('if (reconnectWhenForeground)', on_start.group('body'))
+        self.assertIn('handler.post { reconnectSelectedTransport() }', on_start.group('body'))
+        self.assertIn('activeSource == "tcp" || activeSource == "ble"', on_stop.group('body'))
+        self.assertIn('startTcpFromInput()', reconnect.group('body'))
+        self.assertIn('startBleFromInput()', reconnect.group('body'))
+        self.assertNotIn('demo', on_stop.group('body'))
+
     def test_wifi_setup_explains_manual_ip_and_existing_network_requirement(self):
         setup_texts = [node.attrib.get(ANDROID + 'text') for node in self.panels['connection_setup'].iter()]
         self.assertIn('@string/wifi_connection_help', setup_texts)

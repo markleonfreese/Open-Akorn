@@ -104,6 +104,7 @@ class MainActivity : Activity() {
     private var pendingBleDiscovery = false
     private var bleConnectionAttempts = 0
     private var lastConnectionTransport: GrillProfileTransport? = null
+    private var reconnectWhenForeground = false
     private var demoReading: TelemetryReading? = null
     private var pendingCookSessionCsv: String? = null
     @Volatile private var activeSource = "none"
@@ -254,11 +255,7 @@ class MainActivity : Activity() {
         findViewById<Button>(R.id.disconnectButton).setOnClickListener { stopCurrentTransport("Disconnected.") }
         findViewById<Button>(R.id.exportDiagnosticsButton).setOnClickListener { shareSanitisedDiagnostics() }
         findViewById<Button>(R.id.quickReconnectButton).setOnClickListener {
-            when (lastConnectionTransport) {
-                GrillProfileTransport.WIFI_TCP -> startTcpFromInput()
-                GrillProfileTransport.BLUETOOTH -> startBleFromInput()
-                null -> Unit
-            }
+            reconnectSelectedTransport()
         }
         findViewById<Button>(R.id.tcpButton).setOnClickListener { startTcpFromInput() }
         findViewById<Button>(R.id.bleButton).setOnClickListener { startBleFromInput() }
@@ -288,12 +285,28 @@ class MainActivity : Activity() {
         super.onStart()
         handler.removeCallbacks(renderTick)
         handler.post(renderTick)
+        if (reconnectWhenForeground) {
+            reconnectWhenForeground = false
+            handler.post { reconnectSelectedTransport() }
+        }
     }
 
     override fun onStop() {
         handler.removeCallbacks(renderTick)
-        stopCurrentTransport("The app paused and disconnected. Reconnect when it is open.")
+        reconnectWhenForeground = activeSource == "tcp" || activeSource == "ble"
+        stopCurrentTransport(
+            if (reconnectWhenForeground) "The app paused; reconnecting to the selected grill when it returns."
+            else "The app paused and disconnected.",
+        )
         super.onStop()
+    }
+
+    private fun reconnectSelectedTransport() {
+        when (lastConnectionTransport) {
+            GrillProfileTransport.WIFI_TCP -> startTcpFromInput()
+            GrillProfileTransport.BLUETOOTH -> startBleFromInput()
+            null -> Unit
+        }
     }
 
     override fun onDestroy() {
