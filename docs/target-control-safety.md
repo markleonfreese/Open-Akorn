@@ -8,7 +8,7 @@ Open-Akorn's current Celsius/Fahrenheit control is a display preference only. It
 - **Keep controller in Celsius** would be a separate opt-in policy, disabled by default and requiring separate action-specific authorization. It must never power on the controller or alter its temperature targets, fan, timer, Wi-Fi or safety settings. Any future policy must be bounded to one unit-setting attempt per confirmed running session, preserve equivalent targets, verify readback, and stop without retry when state or readback is unknown. It must not promise that the controller will retain Celsius through power loss.
 - Both actions require exact model/firmware protocol semantics, supervised cold-grill tests across unit change, reconnect and normal off/on, an independent safety review, and renewed explicit owner authorization before implementation. They are outside the current monitoring-only build.
 
-Status: **requirements only; no target command path is implemented or authorized.** The current app is monitoring-only. The original controller remains responsible for regulation, alarms and every hardware interlock.
+Status: **requirements only; no target command path is implemented and no command has been transmitted.** On 5 Dec 2026 the owner explicitly requested supervised command testing and reported that the grill is powered on but will remain empty, with no fuel or fire. This authorization and stated condition are recorded; they do not supply the missing exact firmware identification, physical cold-grill telemetry acceptance, verified command acknowledgement/range semantics, or independent protocol review below. The current app is monitoring-only. The original controller remains responsible for regulation, alarms and every hardware interlock.
 
 ## Scope
 
