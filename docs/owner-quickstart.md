@@ -2,7 +2,7 @@
 
 **No charcoal, no ignition, no heat.** The prototype is monitoring only, not a safety device. Keep the factory controller and wiring intact. Use the demo before going near the grill; do not test during a cook.
 
-For owners in Australia and New Zealand, Char-Griller currently says the official app remains supported in those regions “for the time being.” Keep it available for OEM features Open-Akorn does not provide, including grill target, controller timer and power controls. Open-Akorn is an independent local monitor; it does not replace the official account/app or impersonate its servers. Store listings can vary by device and region, and an Australian IP address alone does not verify that vendor services are reachable.
+For owners in Australia and New Zealand, Char-Griller currently says the official app remains supported in those regions “for the time being.” Keep it available for OEM features Open-Akorn does not provide, including grill target/power commands, controller timer setting and controller-pause push alerts. Open-Akorn is an independent local monitor; it does not replace the official account/app or impersonate its servers. Store listings can vary by device and region, and an Australian IP address alone does not verify that vendor services are reachable.
 
 Use one app connection at a time. Before monitoring with Open-Akorn, disconnect and close the official app; when you want to use an OEM control, disconnect Open-Akorn first, then reopen the official app. This avoids competing local connections. Connection exclusivity is community-reported and has not been tested on the owner’s controller.
 
