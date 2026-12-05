@@ -4,7 +4,7 @@
 
 - A deeper parser-to-UI static trace corrects the earlier status offset: packed unit/controller status is bytes 14–15, fan setting is bytes 16–17, and controller timer is bytes 4–5 in minutes (`0x1000` unset). Python, Android, PWA and MQTT expose read-only fan/timer reports; alarm stays unknown. The APK was not executed and the exact Auto-Kamado model/firmware has not been compared, so this remains static evidence.
 - Added synthetic shared vectors for Auto, Off, manual 5%, timer unset and 35 minutes. Local checks: 88 Python tests, 12 Node tests, compileall, JS syntax, Android XML parse and `git diff --check` passed. Exact-head CI [47459216556](https://github.com/markleonfreese/Open-Akorn/actions/runs/47459216556) passed Python 3.11/3.13, Android unit tests, lint and APK packaging.
-- APK 0.1.3/code 4: 2,933,948 bytes, SHA-256 `6fed467b97808fa2d1c4756c8b8ace08b223cfe399a4e5b25ac3ac517f51f775`, local `/Users/markfreese/Downloads/Open-Akorn-debug-0.1.3-4b90c13.apk`; ZIP integrity passed. CI debug signing is ephemeral; no Android install or physical comparison is claimed.
+- APK 0.1.3/code 4 from exact PR head `fc1ddd3`: 2,933,948 bytes, SHA-256 `cbfb50bde03625b59f91d7f3bc2efd1dd6bcb49826d2d5132908ebcbe8212270`, local `/Users/markfreese/Downloads/Open-Akorn-debug-0.1.3-fc1ddd3.apk`; ZIP integrity passed. CI debug signing is ephemeral; no Android install or physical comparison is claimed.
 
 ## Owner Auto-Kamado BLE observations and exact-unit display — 5 Dec 2026 AWST
 
