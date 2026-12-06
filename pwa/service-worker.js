@@ -1,7 +1,11 @@
-const CACHE_NAME = 'open-akorn-shell-v3';
+const CACHE_NAME = 'open-akorn-shell-v16';
 const APP_SHELL = [
   '/',
+  '/session-history.js',
+  '/temperature-display.js',
   '/app.js',
+  '/probe-target-alerts.js',
+  '/chamber-drift-alerts.js',
   '/styles.css',
   '/manifest.webmanifest',
   '/icon.svg',
@@ -35,4 +39,12 @@ self.addEventListener('fetch', (event) => {
   if (APP_SHELL.includes(url.pathname)) {
     event.respondWith(caches.match(request).then((cached) => cached || fetch(request)));
   }
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  event.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {
+    const app = clients.find((client) => new URL(client.url).origin === self.location.origin);
+    return app ? app.focus() : self.clients.openWindow('/');
+  }));
 });

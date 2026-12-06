@@ -2,6 +2,7 @@
 import json
 import threading
 import unittest
+from datetime import datetime, timezone
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
@@ -9,6 +10,18 @@ from monitor import FRAME, Snapshot, decode, server
 
 
 class ProtocolFixtureTests(unittest.TestCase):
+    def test_snapshot_exposes_timezone_aware_last_seen_and_keeps_it_after_disconnect(self):
+        state = Snapshot()
+        state.publish(
+            decode(FRAME, 20), now=100,
+            wall_now=datetime(2026, 12, 1, 7, 0, 0, tzinfo=timezone.utc),
+        )
+        self.assertEqual(state.get(now=101)['last_seen_at'], '2026-12-01T07:00:00Z')
+        state.disconnect()
+        disconnected = state.get(now=102)
+        self.assertIsNone(disconnected['reading'])
+        self.assertEqual(disconnected['last_seen_at'], '2026-12-01T07:00:00Z')
+
     def test_all_probe_sentinels_are_distinct_from_zero(self):
         frame = bytearray(FRAME)
         for offset in (0, 6, 10):
@@ -21,12 +34,20 @@ class ProtocolFixtureTests(unittest.TestCase):
                 self.assertIsNone(result[probe]['target_f'])
                 self.assertIsNone(result[probe]['target_c'])
 
-    def test_alarm_flag_and_reserved_byte(self):
-        self.assertFalse(decode(FRAME, 20)['alarm'])
-        active = FRAME[:4] + b'\x00' + FRAME[5:]
-        self.assertTrue(decode(active, 20)['alarm'])
+    def test_alarm_remains_unknown_while_apk_derived_fan_setting_is_reported(self):
+        self.assertIsNone(decode(FRAME, 20)['alarm'])
+        self.assertEqual('auto', decode(FRAME, 20)['fan_mode'])
+        self.assertIsNone(decode(FRAME, 20)['controller_error_code'])
         with self.assertRaises(ValueError):
-            decode(FRAME[:5] + b'\x01' + FRAME[6:], 20)
+            decode(FRAME[:14] + bytes.fromhex('1232') + FRAME[16:], 20)
+
+    def test_apk_controller_message_labels_are_reported_without_interpreting_them_as_alarms(self):
+        for code, label in ((1, 'ErH'), (2, 'ErP'), (3, 'ErF')):
+            frame = bytearray(FRAME)
+            frame[14:16] = bytes.fromhex(f'10{code}0')
+            reading = decode(bytes(frame), 20)
+            self.assertEqual(label, reading['controller_error_code'])
+            self.assertIsNone(reading['alarm'])
 
     def test_example_misaligned_frame_rejected(self):
         # Not proof of universal alignment: raw TCP has no established checksum.
@@ -55,8 +76,9 @@ class ReadOnlyHttpTests(unittest.TestCase):
             with urlopen(base + '/api/status', timeout=3) as response:
                 payload = json.load(response)
                 self.assertTrue(payload['demo'])
-                self.assertEqual(payload['schema_version'], 1)
+                self.assertEqual(payload['schema_version'], 2)
                 self.assertEqual(payload['source'], 'demo')
+                self.assertTrue(payload['last_seen_at'].endswith('Z'))
                 self.assertNotIn('raw_hex', payload['reading'])
                 self.assertEqual(response.headers['Cache-Control'], 'no-store')
             with self.assertRaises(HTTPError) as error:

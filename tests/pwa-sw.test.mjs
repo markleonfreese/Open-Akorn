@@ -11,7 +11,7 @@ function loadWorker(fetchImpl = async () => ({ ok: true })) {
   const cache = { addAll: async (paths) => { cacheCalls.added = Array.from(paths); } };
   const caches = {
     open: async (name) => { cacheCalls.opened.push(name); return cache; },
-    keys: async () => ['open-akorn-shell-v1', 'open-akorn-shell-v2', 'other-cache'],
+    keys: async () => ['open-akorn-shell-v1', 'open-akorn-shell-v2', 'open-akorn-shell-v4', 'open-akorn-shell-v5', 'open-akorn-shell-v7', 'open-akorn-shell-v8', 'open-akorn-shell-v9', 'other-cache'],
     delete: async (name) => { cacheCalls.deleted.push(name); return true; },
     match: async () => { cacheCalls.matched += 1; return { source: 'cache' }; },
   };
@@ -25,14 +25,18 @@ function loadWorker(fetchImpl = async () => ({ ok: true })) {
   return { listeners, cacheCalls };
 }
 
-test('install cache contains only static shell assets', async () => {
+test('install cache contains static shell assets including session history, never telemetry', async () => {
   const { listeners, cacheCalls } = loadWorker();
   let installPromise;
   listeners.install({ waitUntil: (promise) => { installPromise = promise; } });
   await installPromise;
-  assert.deepEqual(cacheCalls.opened, ['open-akorn-shell-v3']);
+  assert.deepEqual(cacheCalls.opened, ['open-akorn-shell-v16']);
   assert.ok(cacheCalls.added.includes('/'));
+  assert.ok(cacheCalls.added.includes('/session-history.js'));
+  assert.ok(cacheCalls.added.includes('/probe-target-alerts.js'));
+  assert.ok(cacheCalls.added.includes('/chamber-drift-alerts.js'));
   assert.ok(cacheCalls.added.includes('/app.js'));
+  assert.ok(cacheCalls.added.includes('/temperature-display.js'));
   assert.ok(!cacheCalls.added.some((path) => path.startsWith('/api/')));
 });
 
@@ -41,7 +45,7 @@ test('activation removes obsolete app shell caches and keeps unrelated caches', 
   let activationPromise;
   listeners.activate({ waitUntil: (promise) => { activationPromise = promise; } });
   await activationPromise;
-  assert.deepEqual(cacheCalls.deleted, ['open-akorn-shell-v1', 'open-akorn-shell-v2']);
+  assert.deepEqual(cacheCalls.deleted, ['open-akorn-shell-v1', 'open-akorn-shell-v2', 'open-akorn-shell-v4', 'open-akorn-shell-v5', 'open-akorn-shell-v7', 'open-akorn-shell-v8', 'open-akorn-shell-v9']);
 });
 
 test('status request always uses network with no-store and never reads cache', async () => {

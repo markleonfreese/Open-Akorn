@@ -1,5 +1,13 @@
 # Research and protocol evidence — 2026-11-26 AWST
 
+## Wi-Fi provisioning follow-up
+
+Current provisioning research and the gated future flow are documented in [wifi-provisioning-research.md](wifi-provisioning-research.md). The community packet sequence and Opulinks QuickDev guide remain reported references, not AKORN hardware validation; no credential-write path is implemented or invoked.
+
+## Android APK static follow-up — 2026-12-01
+
+The owner re-supplied the private Char-Griller 2.0.8 APK. Its SHA-256 matches the earlier static-review record. Android metadata reports package `com.jdkj.grill`, version 2.0.8/code 208, min SDK 24 and target SDK 34. A full-DEX API-reference scan confirms app-owned TCP `Socket`, UDP `DatagramSocket`, and BLE GATT call sites. It also identifies activity references for Wi-Fi/BLE connection, target, timer, power, session graph/list and settings. No app-owned HTTP/HTTPS call site or Char-Griller API hostname literal was identified. The APK does bundle Tencent Bugly HTTP/trace code and Bugly endpoint literals; static inspection found no application call to `CrashReport.initCrashReport` and no Bugly initialization provider in the merged manifest. This suggests packaged third-party reporting code but does not establish whether it runs or transmits data. Thus the earlier finding is specifically “no app-owned vendor API client found,” not “the APK contains no HTTP code or has no network activity.” This is static structure only: no APK install/launch, complete decompilation, exhaustive reflection/data-flow analysis, network capture, authenticity verification, or live service check. No APK, decoded output, secrets or private traffic are stored in this repository.
+
 ## Recovered implementation
 
 - Original community announcement: https://www.reddit.com/r/smoking/comments/1tbh4jz/chargriller_gravity_980_app/ — author reports local BLE bootstrap, telemetry, web graphs, logging and alarms. Another contributor asked to adapt for AKORN; author agreed. Original https://github.com/cg980app/cg980app returned HTTP 404.
@@ -10,7 +18,7 @@
 
 ## APK: independent static evidence
 
-User-provided Char-Griller_2.0.8_APKPure.apk, SHA-256 bc5983764a8802927a3d7f13b9b2c2c821b4ddb72e4df38babccd93fd1bdb4d2. Origin/signing authenticity not independently verified. ZIP inspection found classes.dex and classes2.dex. No installation or execution. No APK or decompiled source published. JADX/APKTool not installed, dependency installation unavailable. A local lightweight DEX string-table and method instruction reference scanner located these facts:
+User-provided Char-Griller_2.0.8_APKPure.apk, SHA-256 bc5983764a8802927a3d7f13b9b2c2c821b4ddb72e4df38babccd93fd1bdb4d2. Origin/signing authenticity not independently verified. ZIP inspection found classes.dex and classes2.dex. No installation or execution. No APK or decompiled source published. JADX/APKTool and a Java runtime were unavailable; the initial lightweight DEX string-table/method scanner located these facts and a later isolated Androguard pass is recorded below:
 
 - classes.dex defines application classes under com.jdkj.grill.
 - com.jdkj.grill.impl.b static initialiser references UUIDs 0000aaaa-0000-1000-8000-00805f9b34fb, 0000bbb0-0000-1000-8000-00805f9b34fb, 0000bbb1-0000-1000-8000-00805f9b34fb; upstream independently assigns service, write and notify roles respectively.
@@ -22,10 +30,12 @@ User-provided Char-Griller_2.0.8_APKPure.apk, SHA-256 bc5983764a8802927a3d7f13b9
 
 ## Wire facts / hypotheses
 
+The older community offset interpretation below conflicts with the user-supplied Char-Griller 2.0.8 parser for the 20-byte AKORN profile. A deeper parser-to-UI static trace now places packed native-unit/controller status at bytes 14–15, fan setting at 16–17, and the timer at 4–5. The APK UI maps the status word's tens digit to `ErH`, `ErP`, or `ErF`; Open-Akorn exposes that label only as a reported controller message code. Its meaning and physical/model applicability are unknown. Alarm stays unknown. Preserve the community interpretation below as reported evidence only; it is not auto-detected or used by the 20-byte decoder. Physical Auto-Kamado comparison is still required. See [status-contract.md](status-contract.md) and [comparative-repository-audit-2026-12-01.md](comparative-repository-audit-2026-12-01.md).
+
 Community specification reports BLE advertisements Akorn-*, Gravity980-* or BLEWIFI APP. Status notification has 4-byte framing followed by 16 or 20 bytes of telemetry. TCP port 3333 streams raw telemetry without client payload, generally one client at a time. Frame length 20 is the reported AKORN variant; old Gravity firmware may use 16. Confirm against physical unit. Each temperature field is unsigned big-endian Fahrenheit. Offset map (zero-based):
 - 0 current pit, 2 pit target, 6 current meat 1, 8 meat 1 target, 10 current meat 2, 12 meat 2 target (each two bytes).
 - Current sentinel 1000 = disconnected; target sentinel 4096 = unset. Bytes 4 and 5 are alarm (0 active, 16 silent) and reserved zero. 
-- AKORN bytes 16 and 17: mode (16 auto, 0 manual) and speed (0–100 meaningful in manual); bytes 18–19 unknown. Byte 14 is not reliable actual fan state on AKORN, byte 15 does not imply a door sensor.
+- Community-reported AKORN bytes 16 and 17: mode (16 auto, 0 manual) and speed (0–100 meaningful in manual); bytes 18–19 unknown. This conflicts with the APK-derived fan/status offsets above and remains unverified. Byte 14 is not reliable actual fan state on AKORN, byte 15 does not imply a door sensor.
 - Reported control: device-specific target changes, fan and silence. Timer/power have different framing; upstream reports incorrectly formed messages causing error and loss of Wi-Fi. Keep ALL command generation absent from current POC. Do not infer fan auto means fan physically spinning.
 - Explicit validation rejects unexpected lengths, header, fan mode and implausible raw temperatures. Range is a conservative research assumption, NOT a certified safety limit. No checksum established; misalignment may still yield plausible bytes. Hardware tests must compare against panel; no automatic resynchronisation/fallback or control.
 

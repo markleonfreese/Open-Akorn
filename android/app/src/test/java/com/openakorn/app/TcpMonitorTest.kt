@@ -55,7 +55,7 @@ class TcpMonitorTest {
                     synchronized(values) { values.add(reading) }
                     if (readings.incrementAndGet() == 3) stop.set(true)
                 },
-                onUnavailable = { unavailable.incrementAndGet() },
+                onUnavailable = { _ -> unavailable.incrementAndGet() },
             )
         }
         consumer.start()
@@ -83,7 +83,11 @@ class TcpMonitorTest {
         val endpoint = Thread {
             listener.accept().use { connection ->
                 connection.getOutputStream().use {
-                    val invalid = ByteArray(20).also { frame -> frame[5] = 1 }
+                    // Packed status "1232" at bytes 14-15 has an unsupported native-unit digit (2).
+                    val invalid = ByteArray(20).also { frame ->
+                        frame[14] = 0x12
+                        frame[15] = 0x32
+                    }
                     it.write(invalid)
                 }
             }
@@ -94,7 +98,10 @@ class TcpMonitorTest {
             .run(
                 shouldStop = { false },
                 onReading = { readings.incrementAndGet() },
-                onUnavailable = { unavailable.countDown() },
+                onUnavailable = { errorCode ->
+                    assertEquals("invalid-status-frame", errorCode)
+                    unavailable.countDown()
+                },
             )
         endpoint.join(3_000)
 
@@ -126,7 +133,7 @@ class TcpMonitorTest {
             monitor.run(
                 shouldStop = { stopSignal.count == 0L },
                 onReading = { throw AssertionError("no fixture was sent") },
-                onUnavailable = { unavailable.incrementAndGet() },
+                onUnavailable = { _ -> unavailable.incrementAndGet() },
             )
         }
         consumer.start()
@@ -149,7 +156,7 @@ class TcpMonitorTest {
         monitor.run(
             shouldStop = { false },
             onReading = { throw AssertionError("no status frame should arrive") },
-            onUnavailable = { throw AssertionError("a stopped monitor should not report an error") },
+            onUnavailable = { _ -> throw AssertionError("a stopped monitor should not report an error") },
         )
         try {
             listener.accept().close()

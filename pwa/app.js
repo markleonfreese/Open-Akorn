@@ -4,48 +4,443 @@ const stateDot = document.querySelector('#stateDot');
 const ageText = document.querySelector('#ageText');
 const demoBanner = document.querySelector('#demoBanner');
 const installButton = document.querySelector('#installButton');
+const displayUnitPreference = document.querySelector('#displayUnitPreference');
+const copyDiagnosticsButton = document.querySelector('#copyDiagnostics');
+const diagnosticsStatus = document.querySelector('#diagnosticsStatus');
+const chamberAlertForm = document.querySelector('#chamberAlertForm');
+const chamberAlertStatus = document.querySelector('#chamberAlertStatus');
+const chamberAlertEnabledInput = document.querySelector('#chamberAlertEnabled');
+const chamberAlertTracker = window.OpenAkornChamberDriftAlerts.createTracker();
+const cookTimerForm = document.querySelector('#cookTimerForm');
+const cookTimerMinutes = document.querySelector('#cookTimerMinutes');
+const cookTimerStatus = document.querySelector('#cookTimerStatus');
+const cancelCookTimer = document.querySelector('#cancelCookTimer');
+const enableTimerNotifications = document.querySelector('#enableTimerNotifications');
+const enableProbeTargetAlerts = document.querySelector('#enableProbeTargetAlerts');
+const probeTargetAlertsNote = document.querySelector('#probeTargetAlertsNote');
+const temperatureChart = document.querySelector('#temperatureChart');
+const temperatureGraphNote = document.querySelector('#temperatureGraphNote');
+const sessionList = document.querySelector('#sessionList');
+const clearSessionHistory = document.querySelector('#clearSessionHistory');
+const exportSessionHistory = document.querySelector('#exportSessionHistory');
+const showLiveGraph = document.querySelector('#showLiveGraph');
+const sessionStorageNote = document.querySelector('#sessionStorageNote');
+let sessionStorage = null;
+try { sessionStorage = window.localStorage; } catch (_error) {}
+const cookSessions = window.OpenAkornSessionHistory.createSessionHistory(sessionStorage);
 let installPrompt = null;
+let cookTimerDeadline = null;
+let cookTimerFinishedAnnounced = false;
+let timerNotificationsEnabled = typeof Notification !== 'undefined' && Notification.permission === 'granted';
+let probeTargetAlertsEnabled = false;
+let probeTargetAlertTracker = window.OpenAkornProbeTargetAlerts.createProbeTargetAlertTracker();
+let temperatureSamples = [];
+let graphSource = null;
+let lastGraphSampleAt = 0;
+let selectedSessionId = null;
+let latestStatusPayload = null;
+let preferredDisplayUnit = 'celsius';
+let chamberAlertConfig = { ...window.OpenAkornChamberDriftAlerts.DEFAULTS, enabled: false };
+let lastChamberSampleSequence = null;
+try {
+  const saved = JSON.parse(localStorage?.getItem('open-akorn-chamber-alerts-v1') || 'null');
+  if (window.OpenAkornChamberDriftAlerts.validConfig(saved)) chamberAlertConfig = {
+    ...saved,
+    enabled: saved.enabled === true && window.OpenAkornChamberDriftAlerts.LIVE_ALERTS_PROTOCOL_VALIDATED,
+  };
+} catch (_error) {}
+try {
+  if (['celsius', 'fahrenheit'].includes(localStorage?.getItem(`open-akorn-display-unit-v1:${location.origin}`))) {
+    preferredDisplayUnit = localStorage.getItem(`open-akorn-display-unit-v1:${location.origin}`);
+  }
+} catch (_error) {}
 
 function temperature(value) {
   return typeof value === 'number' && Number.isFinite(value) ? value.toFixed(1) : '—';
+}
+
+function displayUnitSuffix() { return preferredDisplayUnit === 'fahrenheit' ? '°F' : '°C'; }
+
+function displayTemperature(valueC, valueNative = null, nativeUnit = null) {
+  return window.OpenAkornTemperatureDisplay.format(
+    valueC, valueNative, nativeUnit, preferredDisplayUnit,
+  );
+}
+
+function displayTemperatureWithUnit(valueC, valueF = null, nativeUnit = null) {
+  return `${displayTemperature(valueC, valueF, nativeUnit)} ${displayUnitSuffix()}`;
+}
+
+function sanitisedDiagnostics(payload) {
+  const states = ['waiting', 'connecting', 'live', 'stale', 'disconnected', 'unavailable'];
+  const sources = ['tcp', 'ble', 'demo', 'none'];
+  const nativeUnits = ['celsius', 'fahrenheit'];
+  const errors = ['ambiguous-status-profile', 'invalid-status-frame', 'truncated-status-frame', 'tcp-unavailable', 'tcp-stream-closed', 'ble-unavailable', 'ble-status-stale', 'unknown-transport-error'];
+  const count = (value) => Number.isSafeInteger(value) && value >= 0 ? value : 'unknown';
+  const lastSeen = typeof payload?.last_seen_at === 'string' && Number.isFinite(Date.parse(payload.last_seen_at))
+    ? new Date(payload.last_seen_at).toISOString()
+    : 'unknown';
+  return [
+    'Open-Akorn connection diagnostics',
+    'Schema: 2',
+    `Connection: ${sources.includes(payload?.source) ? payload.source : 'unknown'}`,
+    'Profile: local gateway only; endpoint redacted',
+    `Status: ${states.includes(payload?.state) ? payload.state : 'unknown'}`,
+    `Reading age: ${Number.isFinite(payload?.age_seconds) ? `${payload.age_seconds.toFixed(1)} s` : 'unknown'}`,
+    `Last seen: ${lastSeen}`,
+    `Controller unit: ${nativeUnits.includes(payload?.reading?.native_unit) ? payload.reading.native_unit : 'unknown'}`,
+    `Valid frames: ${count(payload?.valid_frame_count)}`,
+    `Rejected frames: ${count(payload?.rejected_frame_count)}`,
+    `Reconnects: ${count(payload?.reconnect_count)}`,
+    `Last error: ${errors.includes(payload?.last_error_code) ? payload.last_error_code : 'none or unknown'}`,
+    `Protocol profile: ${payload?.protocol_profile === 'apk-2.0.8-20-byte-status' ? payload.protocol_profile : 'unknown'}`,
+    `Evidence: ${payload?.protocol_validation === 'static-only' ? 'static only; physical validation pending' : 'unknown'}`,
+    'APK-derived status bytes 14–15 and fan setting bytes 16–17; timer bytes 4–5; alarm remains unknown',
+    `Fixture: ${payload?.demo === true ? 'synthetic; no physical reading' : 'real transport candidate; hardware not verified'}`,
+    `Mode: ${payload?.demo === true ? 'simulation' : 'read-only monitor'}`,
+    'Transport: local TCP/BLE status only; writes disabled',
+    'Sanitisation: grill addresses and Bluetooth names are excluded',
+  ].join('\n');
 }
 
 function setTextIfChanged(element, value) {
   if (element.textContent !== value) element.textContent = value;
 }
 
-function setReading(currentId, targetId, probe) {
-  setTextIfChanged(document.querySelector(`#${currentId}`), temperature(probe?.current_c));
-  setTextIfChanged(document.querySelector(`#${targetId}`), `${temperature(probe?.target_c)} °C`);
+function renderTimerNotificationControl() {
+  if (!enableTimerNotifications) return;
+  const supported = typeof Notification !== 'undefined' && window.isSecureContext && 'serviceWorker' in navigator;
+  enableTimerNotifications.hidden = !supported;
+  if (!supported) return;
+  const permission = Notification.permission;
+  enableTimerNotifications.disabled = permission === 'denied' || timerNotificationsEnabled;
+  enableTimerNotifications.textContent = timerNotificationsEnabled
+    ? 'Timer alerts enabled'
+    : permission === 'denied' ? 'Notifications blocked in browser settings' : 'Enable timer alerts';
+}
+
+function notifyCookTimerFinished() {
+  if (!timerNotificationsEnabled || typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
+  navigator.serviceWorker.ready
+    .then((registration) => registration.showNotification('Cook timer finished', {
+      body: 'Your local cook timer has finished. This does not indicate that food is safe.',
+      icon: '/icon-192.png',
+      tag: 'open-akorn-cook-timer',
+    }))
+    .catch(() => {});
+}
+
+function renderProbeTargetAlertControl() {
+  if (!enableProbeTargetAlerts) return;
+  const supported = typeof Notification !== 'undefined' && window.isSecureContext && 'serviceWorker' in navigator;
+  enableProbeTargetAlerts.hidden = !supported;
+  if (!supported) return;
+  enableProbeTargetAlerts.disabled = Notification.permission === 'denied';
+  enableProbeTargetAlerts.textContent = probeTargetAlertsEnabled
+    ? 'Disable probe target alerts'
+    : Notification.permission === 'denied' ? 'Notifications blocked in browser settings' : 'Enable probe target alerts';
+  probeTargetAlertsNote.textContent = probeTargetAlertsEnabled
+    ? 'Enabled on this device. Alerts need fresh connected readings while this page stays active; target values come from the controller. Not a food-safety alert.'
+    : 'Optional local notification when a fresh connected probe reading crosses its controller-reported target. The page must stay active and connected. Not a food-safety alert.';
+}
+
+function notifyProbeTargetReached(event) {
+  if (!probeTargetAlertsEnabled || typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
+  const reading = latestStatusPayload?.reading;
+  const probe = reading?.[`probe${event.probeNumber}`];
+  navigator.serviceWorker.ready
+    .then((registration) => registration.showNotification(`Probe ${event.probeNumber} reached target`, {
+      body: `Reported target ${displayTemperatureWithUnit(event.targetC, probe?.target_f, reading?.native_unit)} reached. Check the food with a separate thermometer; this is not a food-safety alert.`,
+      icon: '/icon-192.png',
+      tag: `open-akorn-probe-target-${event.probeNumber}`,
+    }))
+    .catch(() => {});
+}
+
+function updateProbeTargetAlerts(payload) {
+  const freshRealReading = payload?.state === 'live' && payload?.demo !== true &&
+    document.visibilityState === 'visible' && ['tcp', 'ble'].includes(payload?.source) &&
+    Number.isFinite(payload?.age_seconds) && payload.age_seconds <= 5 && payload?.reading;
+  if (!freshRealReading || !probeTargetAlertsEnabled) {
+    probeTargetAlertTracker.breakContinuity();
+    return;
+  }
+  probeTargetAlertTracker.update(payload.reading).forEach(notifyProbeTargetReached);
+}
+
+function notifyChamberDrift(event) {
+  if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
+  navigator.serviceWorker.ready.then((registration) => registration.showNotification(
+    event.direction === 'high' ? 'Chamber above your range' : 'Chamber below your range',
+    {
+      body: `The fresh chamber reading remained beyond ${event.thresholdC.toFixed(1)} °C for ${chamberAlertConfig.dwellSeconds} seconds. This is a convenience notice, not a safety alarm.`,
+      icon: '/icon-192.png',
+      tag: `open-akorn-chamber-${event.direction}`,
+    },
+  )).catch(() => {});
+}
+
+function updateChamberDriftAlerts(payload) {
+  const live = window.OpenAkornChamberDriftAlerts.LIVE_ALERTS_PROTOCOL_VALIDATED &&
+    chamberAlertConfig.enabled && payload?.state === 'live' && payload?.demo !== true &&
+    document.visibilityState === 'visible' && ['tcp', 'ble'].includes(payload?.source) &&
+    Number.isFinite(payload?.age_seconds) && payload.age_seconds <= 5 && payload?.reading;
+  const sampleAt = Number.isSafeInteger(payload?.sample_sequence) ? Date.now() : NaN;
+  const currentC = payload?.reading?.pit?.current_c;
+  if (!live || typeof Notification === 'undefined' || Notification.permission !== 'granted') {
+    lastChamberSampleSequence = null;
+    chamberAlertTracker.breakContinuity();
+    return;
+  }
+  if (payload.sample_sequence === lastChamberSampleSequence) return;
+  lastChamberSampleSequence = payload.sample_sequence;
+  chamberAlertTracker.update({ currentC, sampleAt, now: Date.now(), config: chamberAlertConfig, live: true })
+    .forEach(notifyChamberDrift);
+}
+
+function renderChamberAlertConfig() {
+  document.querySelector('#chamberHighC').value = String(chamberAlertConfig.highC);
+  document.querySelector('#chamberLowC').value = String(chamberAlertConfig.lowC);
+  document.querySelector('#chamberDwellSeconds').value = String(chamberAlertConfig.dwellSeconds);
+  document.querySelector('#chamberHysteresisC').value = String(chamberAlertConfig.hysteresisC);
+  chamberAlertEnabledInput.checked = chamberAlertConfig.enabled;
+  chamberAlertEnabledInput.disabled = !window.OpenAkornChamberDriftAlerts.LIVE_ALERTS_PROTOCOL_VALIDATED;
+  chamberAlertStatus.textContent = !window.OpenAkornChamberDriftAlerts.LIVE_ALERTS_PROTOCOL_VALIDATED
+    ? 'Live chamber notices are locked until physical protocol validation. Test notification remains available.'
+    : chamberAlertConfig.enabled
+      ? 'Enabled while this page is open, visible and receiving fresh real readings.'
+      : 'Alerts are off.';
+}
+
+function setReading(currentId, targetId, probe, nativeUnit) {
+  setTextIfChanged(document.querySelector(`#${currentId}`), displayTemperature(
+    probe?.current_c, probe?.current_f, nativeUnit,
+  ));
+  setTextIfChanged(document.querySelector(`#${targetId}`), displayTemperature(
+    probe?.target_c, probe?.target_f, nativeUnit,
+  ));
+}
+
+function renderCookTimer(now = Date.now()) {
+  if (cookTimerDeadline === null) {
+    setTextIfChanged(cookTimerStatus, cookTimerFinishedAnnounced ? 'Timer finished' : 'No local timer running');
+    return;
+  }
+  const remainingSeconds = Math.max(0, Math.ceil((cookTimerDeadline - now) / 1000));
+  if (remainingSeconds === 0) {
+    setTextIfChanged(cookTimerStatus, 'Timer finished');
+    if (!cookTimerFinishedAnnounced) {
+      cookTimerFinishedAnnounced = true;
+      cookTimerDeadline = null;
+      notifyCookTimerFinished();
+    }
+    return;
+  }
+  const hours = Math.floor(remainingSeconds / 3600);
+  const minutes = Math.floor((remainingSeconds % 3600) / 60);
+  const seconds = remainingSeconds % 60;
+  const formatted = hours > 0
+    ? `${hours}:${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`
+    : `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
+  setTextIfChanged(cookTimerStatus, `${formatted} remaining`);
+}
+
+function recordTemperatureSample(payload, now = Date.now()) {
+  const source = payload?.demo === true ? 'demo' : payload?.source || 'unknown';
+  if (graphSource !== null && source !== graphSource) temperatureSamples = [];
+  graphSource = source;
+  if (now - lastGraphSampleAt < 5000) return;
+  const reading = payload?.state === 'live' ? payload.reading : null;
+  const sample = { time: now, values: {} };
+  for (const [key, field] of [['pit', 'pit'], ['probe1', 'probe1'], ['probe2', 'probe2']]) {
+    const item = reading?.[field];
+    sample.values[key] = {
+      current: Number.isFinite(item?.current_c) ? item.current_c : null,
+      target: Number.isFinite(item?.target_c) ? item.target_c : null,
+    };
+  }
+  temperatureSamples.push(sample);
+  if (temperatureSamples.length > 720) temperatureSamples.shift();
+  lastGraphSampleAt = now;
+}
+
+function archiveGraphSamples() {
+  const selected = cookSessions.list().find((session) => session.id === selectedSessionId);
+  if (!selected) return null;
+  return selected.samples.map((sample) => ({
+    time: selected.startedAt + sample.offsetMs,
+    values: sample.values,
+  }));
+}
+
+function renderCookSessions() {
+  if (!sessionList) return;
+  const sessions = cookSessions.list().reverse();
+  if (selectedSessionId && !sessions.some((session) => session.id === selectedSessionId)) {
+    selectedSessionId = null;
+    temperatureGraphNote.textContent = '°C · fresh samples from this connection. Gaps stay visible.';
+    showLiveGraph.hidden = true;
+  }
+  if (!cookSessions.storageAvailable()) {
+    sessionStorageNote.textContent = 'Browser storage is unavailable. Sessions remain in page memory only and will be lost when the page closes.';
+  }
+  sessionList.replaceChildren();
+  if (sessions.length === 0) {
+    const empty = document.createElement('li');
+    empty.textContent = 'No recorded sessions yet. A session begins when fresh real grill readings arrive.';
+    sessionList.append(empty);
+  } else {
+    for (const session of sessions) {
+      const item = document.createElement('li');
+      const button = document.createElement('button');
+      const started = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' })
+        .format(new Date(session.startedAt));
+      const elapsed = Math.max(0, (session.endedAt ?? Date.now()) - session.startedAt);
+      const minutes = Math.floor(elapsed / 60_000);
+      const duration = minutes >= 60 ? `${Math.floor(minutes / 60)}h ${minutes % 60}m` : `${minutes} min`;
+      const connection = session.source === 'tcp' ? 'Wi-Fi' : 'Bluetooth';
+      button.type = 'button';
+      button.textContent = `View graph · ${started} · ${connection} · ${duration} · ${session.samples.length} samples`;
+      button.setAttribute('aria-pressed', String(selectedSessionId === session.id));
+      button.addEventListener('click', () => {
+        selectedSessionId = session.id;
+        temperatureGraphNote.textContent = 'Archived cook graph · samples about once a minute. Gaps stay visible.';
+        showLiveGraph.hidden = false;
+        renderCookSessions();
+        drawTemperatureChart();
+      });
+      item.append(button);
+      sessionList.append(item);
+    }
+  }
+  clearSessionHistory.disabled = sessions.length === 0;
+  exportSessionHistory.disabled = sessions.length === 0;
+}
+
+function exportCookSessions() {
+  const sessions = cookSessions.list();
+  if (!sessions.length) return;
+  const csv = window.OpenAkornSessionHistory.toCsv(sessions);
+  const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `open-akorn-sessions-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-')}.csv`;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function drawTemperatureChart() {
+  const canvas = temperatureChart;
+  const context = canvas.getContext('2d');
+  const bounds = canvas.getBoundingClientRect();
+  const ratio = Math.max(1, window.devicePixelRatio || 1);
+  const width = Math.max(1, bounds.width);
+  const height = Math.max(180, bounds.height);
+  if (canvas.width !== Math.round(width * ratio) || canvas.height !== Math.round(height * ratio)) {
+    canvas.width = Math.round(width * ratio);
+    canvas.height = Math.round(height * ratio);
+  }
+  context.setTransform(ratio, 0, 0, ratio, 0, 0);
+  context.clearRect(0, 0, width, height);
+  const left = 42; const right = width - 8; const top = 8; const bottom = height - 26;
+  context.font = '12px system-ui, sans-serif';
+  context.fillStyle = '#5a6259';
+  for (let tick = 0; tick <= 3; tick += 1) {
+    const y = top + (bottom - top) * tick / 3;
+    context.strokeStyle = '#dddacf'; context.lineWidth = 1;
+    context.beginPath(); context.moveTo(left, y); context.lineTo(right, y); context.stroke();
+    context.fillText(`${400 - tick * 100}°`, 2, y + 4);
+  }
+  context.fillText('older', left, height - 5);
+  context.fillText('now', right - 22, height - 5);
+  const archivedSamples = archiveGraphSamples();
+  const graphSamples = archivedSamples || temperatureSamples;
+  if (graphSamples.length < 2) {
+    context.fillText('Waiting for fresh samples', left + 8, top + 24);
+    canvas.setAttribute('aria-label', archivedSamples
+      ? 'Saved cook temperature graph. Fewer than two samples were recorded.'
+      : 'Temperature graph. Waiting for fresh samples.');
+    return;
+  }
+
+  const start = graphSamples[0].time;
+  const end = Math.max(start + 1, graphSamples[graphSamples.length - 1].time);
+  const definitions = [
+    ['pit', 'current', '#244a35', false], ['probe1', 'current', '#a56619', false], ['probe2', 'current', '#356a86', false],
+    ['pit', 'target', '#244a35', true], ['probe1', 'target', '#a56619', true], ['probe2', 'target', '#356a86', true],
+  ];
+  for (const [channel, kind, color, dashed] of definitions) {
+    context.strokeStyle = color; context.lineWidth = dashed ? 1.5 : 2.5;
+    context.setLineDash(dashed ? [5, 4] : []);
+    context.beginPath();
+    let started = false; let previousTime = null;
+    const maximumGapMs = archivedSamples ? 120_000 : 15_000;
+    for (const sample of graphSamples) {
+      const value = sample.values[channel][kind];
+      if (!Number.isFinite(value) || value < 0 || value > 400 || (previousTime !== null && sample.time - previousTime > maximumGapMs)) {
+        if (started) context.stroke();
+        context.beginPath(); started = false;
+      } else {
+        const x = left + (right - left) * (sample.time - start) / (end - start);
+        const y = bottom - (bottom - top) * value / 400;
+        if (!started) { context.moveTo(x, y); started = true; } else context.lineTo(x, y);
+      }
+      previousTime = sample.time;
+    }
+    if (started) context.stroke();
+  }
+  context.setLineDash([]);
+  const latest = graphSamples[graphSamples.length - 1].values;
+  const summary = ['pit', 'probe1', 'probe2'].map((key) => `${key} ${latest[key].current === null ? 'unavailable' : `${latest[key].current.toFixed(1)} °C`}`).join(', ');
+  canvas.setAttribute('aria-label', `${archivedSamples ? 'Saved cook' : 'Temperature'} graph, ${archivedSamples ? 'archived session' : 'current page session'}. ${summary}. Dashed lines show reported targets.`);
 }
 
 function renderStatus(payload) {
+  latestStatusPayload = payload;
   const state = payload?.state || 'unavailable';
   const live = state === 'live' && payload?.reading;
   const isDemo = payload?.demo === true || payload?.source === 'demo';
   demoBanner.hidden = !isDemo;
   stateDot.className = `state-dot${live ? ' live' : state === 'stale' || state === 'unavailable' || state === 'disconnected' ? ' problem' : ''}`;
   setTextIfChanged(statusText, isDemo ? 'SIMULATION' : live ? 'Live status received' : state === 'stale' ? 'Status is stale' : state === 'disconnected' ? 'Disconnected' : 'Waiting for local gateway');
+  const nativeUnit = live ? payload.reading.native_unit : null;
+  const reportedUnit = nativeUnit === 'celsius' ? 'Celsius' : nativeUnit === 'fahrenheit' ? 'Fahrenheit' : 'unknown';
   setTextIfChanged(detailText, isDemo
     ? 'Fixture data only. No grill is connected.'
     : live
-      ? 'Unverified hardware telemetry · monitoring only'
+      ? `Unverified hardware telemetry · controller reports ${reportedUnit}; dashboard displays ${preferredDisplayUnit === 'fahrenheit' ? 'Fahrenheit' : 'Celsius'} · monitoring only`
       : 'No fresh reading is shown. Check the local monitor connection.');
   setTextIfChanged(ageText, live && typeof payload.age_seconds === 'number' ? `${Math.floor(payload.age_seconds)}s ago` : '—');
 
   const reading = live ? payload.reading : null;
-  setTextIfChanged(document.querySelector('#pitCurrent'), temperature(reading?.pit?.current_c));
-  setTextIfChanged(document.querySelector('#pitTarget'), `${temperature(reading?.pit?.target_c)} °C`);
-  setReading('probe1Current', 'probe1Target', reading?.probe1);
-  setReading('probe2Current', 'probe2Target', reading?.probe2);
+  setTextIfChanged(document.querySelector('#pitCurrent'), displayTemperature(
+    reading?.pit?.current_c, reading?.pit?.current_f, nativeUnit,
+  ));
+  setTextIfChanged(document.querySelector('#pitTarget'), displayTemperature(
+    reading?.pit?.target_c, reading?.pit?.target_f, nativeUnit,
+  ));
+  setTextIfChanged(document.querySelector('#pitUnit'), displayUnitSuffix());
+  document.querySelectorAll('.temperature-unit').forEach((element) => setTextIfChanged(element, displayUnitSuffix()));
+  setReading('probe1Current', 'probe1Target', reading?.probe1, nativeUnit);
+  setReading('probe2Current', 'probe2Target', reading?.probe2, nativeUnit);
   setTextIfChanged(document.querySelector('#fanStatus'), reading?.fan_mode
     ? reading.fan_mode === 'manual' && typeof reading.fan_percent === 'number'
       ? `Manual · ${reading.fan_percent}% reported`
       : `${reading.fan_mode} reported`
     : 'Unknown');
+  const timerMinutes = reading?.controller_timer_minutes;
+  const controllerTimer = Number.isInteger(timerMinutes) && timerMinutes >= 0
+    ? `${String(Math.floor(timerMinutes / 60)).padStart(2, '0')}:${String(timerMinutes % 60).padStart(2, '0')} reported`
+    : 'Not reported';
+  setTextIfChanged(document.querySelector('#controllerTimerStatus'), controllerTimer);
   const alarm = document.querySelector('#alarmStatus');
-  setTextIfChanged(alarm, reading ? reading.alarm ? 'Active' : 'Not reported active' : 'Unknown');
+  setTextIfChanged(alarm, reading?.alarm === true ? 'Active' : reading?.alarm === false ? 'Inactive' : 'Unknown');
   alarm.classList.toggle('alarm', Boolean(reading?.alarm));
+  setTextIfChanged(document.querySelector('#controllerMessageStatus'), reading?.controller_error_code
+    ? `${reading.controller_error_code} reported · meaning unverified`
+    : 'Not reported');
 }
 
 async function poll() {
@@ -55,15 +450,155 @@ async function poll() {
     const response = await fetch('/api/status', { cache: 'no-store', signal: controller.signal });
     if (!response.ok) throw new Error('gateway unavailable');
     const payload = await response.json();
-    if (payload.schema_version !== 1) throw new Error('unsupported status schema');
+    if (payload.schema_version !== 2) throw new Error('unsupported status schema');
     renderStatus(payload);
+    updateProbeTargetAlerts(payload);
+    updateChamberDriftAlerts(payload);
+    recordTemperatureSample(payload);
+    if (cookSessions.record(payload)) renderCookSessions();
   } catch (_error) {
-    renderStatus({ state: 'unavailable', reading: null, demo: false });
+    const payload = { schema_version: 2, state: 'unavailable', reading: null, demo: false, source: graphSource || 'unknown' };
+    renderStatus(payload);
+    updateProbeTargetAlerts(payload);
+    updateChamberDriftAlerts(payload);
+    recordTemperatureSample(payload);
+    if (cookSessions.record(payload)) renderCookSessions();
   } finally {
     clearTimeout(timeout);
+    renderCookTimer();
+    drawTemperatureChart();
     setTimeout(poll, 1200);
   }
 }
+
+cookTimerForm.addEventListener('submit', (event) => {
+  event.preventDefault();
+  const minutes = Number(cookTimerMinutes.value);
+  if (!Number.isInteger(minutes) || minutes < 1 || minutes > 1440) {
+    cookTimerMinutes.setCustomValidity('Enter a whole number from 1 to 1440 minutes.');
+    cookTimerMinutes.reportValidity();
+    return;
+  }
+  cookTimerMinutes.setCustomValidity('');
+  cookTimerDeadline = Date.now() + minutes * 60_000;
+  cookTimerFinishedAnnounced = false;
+  renderCookTimer();
+});
+
+enableTimerNotifications.addEventListener('click', async () => {
+  if (typeof Notification === 'undefined') return;
+  try {
+    timerNotificationsEnabled = await Notification.requestPermission() === 'granted';
+  } catch (_error) {
+    timerNotificationsEnabled = false;
+  }
+  renderTimerNotificationControl();
+});
+
+enableProbeTargetAlerts.addEventListener('click', async () => {
+  if (typeof Notification === 'undefined') return;
+  if (probeTargetAlertsEnabled) {
+    probeTargetAlertsEnabled = false;
+    if (sessionStorage) {
+      try { sessionStorage.setItem('open-akorn-probe-target-alerts-v1', 'false'); } catch (_error) {}
+    }
+    probeTargetAlertTracker.reset();
+    renderProbeTargetAlertControl();
+    return;
+  }
+  try {
+    probeTargetAlertsEnabled = await Notification.requestPermission() === 'granted';
+  } catch (_error) {
+    probeTargetAlertsEnabled = false;
+  }
+  if (sessionStorage) {
+    try { sessionStorage.setItem('open-akorn-probe-target-alerts-v1', String(probeTargetAlertsEnabled)); } catch (_error) {}
+  }
+  probeTargetAlertTracker.reset();
+  renderProbeTargetAlertControl();
+});
+
+cancelCookTimer.addEventListener('click', () => {
+  cookTimerDeadline = null;
+  cookTimerFinishedAnnounced = false;
+  renderCookTimer();
+});
+
+clearSessionHistory.addEventListener('click', () => {
+  if (!window.confirm('Delete all cook sessions saved in this browser on this device?')) return;
+  cookSessions.clear();
+  selectedSessionId = null;
+  temperatureGraphNote.textContent = '°C · fresh samples from this connection. Gaps stay visible.';
+  showLiveGraph.hidden = true;
+  renderCookSessions();
+  drawTemperatureChart();
+});
+
+exportSessionHistory.addEventListener('click', exportCookSessions);
+
+showLiveGraph.addEventListener('click', () => {
+  selectedSessionId = null;
+  temperatureGraphNote.textContent = '°C · fresh samples from this connection. Gaps stay visible.';
+  showLiveGraph.hidden = true;
+  renderCookSessions();
+  drawTemperatureChart();
+});
+
+renderTimerNotificationControl();
+displayUnitPreference.value = preferredDisplayUnit;
+displayUnitPreference.addEventListener('change', () => {
+  preferredDisplayUnit = displayUnitPreference.value === 'fahrenheit' ? 'fahrenheit' : 'celsius';
+  try { localStorage?.setItem(`open-akorn-display-unit-v1:${location.origin}`, preferredDisplayUnit); } catch (_error) {}
+  renderStatus(latestStatusPayload);
+});
+renderChamberAlertConfig();
+copyDiagnosticsButton.addEventListener('click', async () => {
+  try {
+    await navigator.clipboard.writeText(sanitisedDiagnostics(latestStatusPayload));
+    diagnosticsStatus.textContent = 'Sanitised diagnostics copied.';
+  } catch (_error) {
+    diagnosticsStatus.textContent = 'Clipboard unavailable. Use a secure local origin to copy diagnostics.';
+  }
+});
+chamberAlertForm.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const candidate = {
+    highC: Number(document.querySelector('#chamberHighC').value),
+    lowC: Number(document.querySelector('#chamberLowC').value),
+    dwellSeconds: Number(document.querySelector('#chamberDwellSeconds').value),
+    hysteresisC: Number(document.querySelector('#chamberHysteresisC').value),
+  };
+  if (!window.OpenAkornChamberDriftAlerts.validConfig(candidate)) {
+    chamberAlertStatus.textContent = 'Choose valid thresholds with at least 1 °C between them and hysteresis that leaves a rearm band.';
+    return;
+  }
+  candidate.enabled = chamberAlertEnabledInput.checked && window.OpenAkornChamberDriftAlerts.LIVE_ALERTS_PROTOCOL_VALIDATED;
+  if (candidate.enabled && typeof Notification !== 'undefined' && Notification.permission === 'default') {
+    try { await Notification.requestPermission(); } catch (_error) {}
+  }
+  chamberAlertConfig = candidate;
+  chamberAlertTracker.reset();
+  try { localStorage?.setItem('open-akorn-chamber-alerts-v1', JSON.stringify(chamberAlertConfig)); } catch (_error) {}
+  renderChamberAlertConfig();
+  if (chamberAlertConfig.enabled && (typeof Notification === 'undefined' || Notification.permission !== 'granted')) {
+    chamberAlertStatus.textContent = 'Saved, but browser notifications are unavailable or blocked.';
+  }
+});
+document.querySelector('#testChamberAlert').addEventListener('click', async () => {
+  if (typeof Notification === 'undefined') { chamberAlertStatus.textContent = 'Notifications are unavailable in this browser.'; return; }
+  try {
+    if (Notification.permission === 'default') await Notification.requestPermission();
+    if (Notification.permission !== 'granted') { chamberAlertStatus.textContent = 'Allow notifications in browser settings, then try again.'; return; }
+    const registration = await navigator.serviceWorker.ready;
+    await registration.showNotification('Open-Akorn test notification', {
+      body: 'TEST ONLY — notification delivery works in this browser. No grill condition was detected.',
+      icon: '/icon-192.png', tag: 'open-akorn-test-notification',
+    });
+    chamberAlertStatus.textContent = 'Test notification sent by this browser.';
+  } catch (_error) { chamberAlertStatus.textContent = 'Test notification could not be sent.'; }
+});
+try { probeTargetAlertsEnabled = sessionStorage?.getItem('open-akorn-probe-target-alerts-v1') === 'true' && typeof Notification !== 'undefined' && Notification.permission === 'granted'; } catch (_error) {}
+renderProbeTargetAlertControl();
 
 window.addEventListener('beforeinstallprompt', (event) => {
   event.preventDefault();
@@ -83,4 +618,8 @@ if ('serviceWorker' in navigator && window.isSecureContext) {
   navigator.serviceWorker.register('/service-worker.js').catch(() => {});
 }
 
+window.addEventListener('resize', drawTemperatureChart);
+window.addEventListener('pagehide', () => cookSessions.finish());
+
+renderCookSessions();
 poll();

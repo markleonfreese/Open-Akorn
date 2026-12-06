@@ -1,5 +1,10 @@
 <resources>
     <string name="app_name">Open-Akorn</string>
+    <string name="export_diagnostics">Share connection diagnostics</string>
+    <string name="reconnect_selected_grill">Reconnect to selected grill</string>
+    <string name="diagnostics_chooser">Share sanitised diagnostics</string>
+    <string name="diagnostics_subject">Open-Akorn connection diagnostics</string>
+    <string name="tcp_connection_lost_retrying">TCP status stopped. Retrying the read-only connection in %1$d seconds…</string>
     <string name="safety_note">Monitoring only. The factory controller remains responsible for temperature and safety.</string>
 
     <string name="not_connected">Not connected</string>
@@ -14,8 +19,9 @@
     <string name="state_disconnected">Disconnected</string>
     <string name="state_unavailable">Unavailable</string>
     <string name="grill_temperature">Grill temperature</string>
-    <string name="temperature_unavailable">— °C</string>
-    <string name="temperature_celsius">%1$s °C</string>
+    <string name="temperature_unavailable">—</string>
+    <string name="temperature_missing">— %1$s</string>
+    <string name="temperature_value">%1$s %2$s</string>
     <string name="target_unavailable">Target —</string>
     <string name="target_value">Target %1$s</string>
     <string name="meat_probe_1">Meat probe 1</string>
@@ -24,14 +30,142 @@
     <string name="alarm">Alarm</string>
     <string name="unknown">Unknown</string>
     <string name="fan_auto_reported">Auto (reported)</string>
+    <string name="fan_off_reported">Off (reported)</string>
     <string name="manual">Manual</string>
     <string name="fan_manual_reported">Manual %1$d%% (reported)</string>
     <string name="fan_mode_reported">%1$s (reported)</string>
+    <string name="controller_timer_reported">Controller timer reports %1$s</string>
+    <string name="controller_timer_unknown">Controller timer not reported</string>
     <string name="alarm_active">Active</string>
     <string name="alarm_not_reported_active">Not reported active</string>
+    <string name="controller_message_not_reported">Controller message: Not reported</string>
+    <string name="controller_message_reported">Controller message: %1$s reported; meaning unverified</string>
+    <string name="native_unit_status">Controller reports %1$s · dashboard displays %2$s</string>
+    <string name="native_unit_unknown">Controller unit is not reported</string>
+    <string name="celsius">Celsius</string>
+    <string name="fahrenheit">Fahrenheit</string>
+    <string name="display_unit_celsius">Dashboard unit: Celsius</string>
+    <string name="display_unit_fahrenheit">Dashboard unit: Fahrenheit</string>
+    <string name="choose_display_unit">Display temperatures</string>
+    <string name="cook_timer">Cook timer</string>
+    <string name="timer_not_running">No local timer running</string>
+    <string name="timer_remaining">%1$s remaining</string>
+    <string name="timer_finished">Timer finished</string>
+    <string name="set_local_timer">Set local timer</string>
+    <string name="cancel_timer">Cancel timer</string>
+    <string name="timer_minutes_hint">Minutes (1–1440)</string>
+    <string name="local_timer_limit">Local reminder only. It does not set or read the grill’s built-in timer or receive its pause alert. Android may delay alerts; reboot or force-stop can cancel them. It does not change grill settings.</string>
+    <string name="timer_cancelled">Local timer cancelled</string>
+    <string name="timer_notification_permission_pending">Allow notifications to get a local timer alert. The timer still runs if you deny permission.</string>
+    <string name="timer_notification_permission_denied">Timer is running in the app, but notifications are disabled.</string>
+    <string name="timer_notification_title">Cook timer finished</string>
+    <string name="timer_notification_body">Your local cook timer has finished. This does not indicate that food is safe.</string>
+    <string name="timer_notification_channel">Cook timer</string>
+    <string name="timer_notification_channel_description">Local reminders when a cook timer expires. Not a food-safety alert.</string>
+    <string name="enable_probe_target_alerts">Enable probe target alerts</string>
+    <string name="probe_target_alerts_enabled">Disable probe target alerts</string>
+    <string name="probe_target_alerts_blocked">Notifications blocked in Android settings</string>
+    <string name="probe_target_alerts_limit">Uses the controller-reported target and fresh readings while this app is open and connected. Not a food-safety alert.</string>
+    <string name="probe_target_alerts_enabled_detail">Probe target alerts are enabled for fresh readings while the app is open.</string>
+    <string name="probe_target_alerts_disabled_detail">Probe target alerts are disabled.</string>
+    <string name="probe_target_notification_permission_pending">Allow notifications for local probe target alerts. Alerts still require this app to stay open and connected.</string>
+    <string name="probe_target_notification_permission_denied">Notifications are blocked. Check Android notification settings to enable probe target alerts.</string>
+    <string name="probe_target_notification_title">Probe %1$d reached target</string>
+    <string name="probe_target_notification_body">Reported target %1$.1f %2$s reached. Check the food with a separate thermometer; this is not a food-safety alert.</string>
+    <string name="chamber_alert_title">Chamber drift alerts</string>
+    <string name="chamber_alert_help">Prepare high/low ranges here. Live chamber notices remain disabled until physical protocol validation. Test notification is available separately.</string>
+    <string name="chamber_alert_validation_pending">Live chamber notices stay disabled until physical protocol validation. Test notification is still available.</string>
+    <string name="configure_chamber_alerts">Configure high/low range</string>
+    <string name="test_chamber_notification">Send test notification</string>
+    <string name="chamber_alert_dialog_title">Chamber drift range (°C)</string>
+    <string name="chamber_high_c">High threshold °C</string>
+    <string name="chamber_low_c">Low threshold °C</string>
+    <string name="chamber_dwell_seconds">Dwell seconds (30–3600)</string>
+    <string name="chamber_hysteresis_c">Rearm hysteresis °C</string>
+    <string name="chamber_alert_enabled">Chamber drift alerts enabled</string>
+    <string name="chamber_alert_disabled">Chamber drift alerts off</string>
+    <string name="chamber_alert_invalid">Use valid thresholds at least 1 °C apart, 30–3600 seconds dwell and a valid rearm band.</string>
+    <string name="chamber_permission_pending">Allow notifications, then save the chamber alert range again.</string>
+    <string name="chamber_test_permission_pending">Allow notifications to send the test notice.</string>
+    <string name="chamber_high_title">Chamber above your range</string>
+    <string name="chamber_low_title">Chamber below your range</string>
+    <string name="chamber_drift_body">Fresh chamber readings remained beyond %1$s %2$s for the configured dwell. Convenience notice only; not a safety alarm.</string>
+    <string name="chamber_test_title">Open-Akorn test notification</string>
+    <string name="chamber_test_body">TEST ONLY — notification delivery works. No grill condition was detected.</string>
+    <string name="chamber_alert_channel">Chamber drift notices</string>
+    <string name="chamber_alert_channel_description">Optional local high/low chamber notices and a clearly labeled test notification.</string>
+    <string name="probe_target_notification_channel">Probe target alerts</string>
+    <string name="probe_target_notification_channel_description">Local alerts when fresh connected probe readings cross controller-reported targets. Not food-safety guidance.</string>
+    <string name="temperature_graph">Temperature graph</string>
+    <string name="graph_current_session_only">°C · fresh samples from this connection only; graphs and exported history stay in Celsius. Gaps stay visible.</string>
+    <string name="graph_waiting">Temperature graph. Waiting for fresh samples.</string>
+    <string name="graph_legend">Pit green · Probe 1 amber · Probe 2 blue · dashed lines show reported targets.</string>
+    <string name="cook_sessions">Cook sessions</string>
+    <string name="view_cook_sessions">View local sessions</string>
+    <string name="session_storage_note">Saved only on this device. Real readings only; simulation is not stored. Keeps up to 8 sessions with samples about once a minute. Export contains UTC sample times, connection type and temperatures only.</string>
+    <string name="no_saved_sessions">No recorded sessions yet. A session begins when fresh real grill readings arrive.</string>
+    <string name="session_list_item">%1$s · %2$s · %3$s · %4$d samples</string>
+    <string name="session_duration_hours">%1$dh %2$02dm</string>
+    <string name="session_duration_minutes">%1$d min</string>
+    <string name="session_in_progress">In progress</string>
+    <string name="session_wifi">Wi-Fi</string>
+    <string name="session_bluetooth">Bluetooth</string>
+    <string name="session_graph_note">Recorded readings · gaps stay visible. The graph is not safety guidance.</string>
+    <string name="clear_session_history">Clear history</string>
+    <string name="clear_session_history_confirm">Delete all locally saved cook sessions from this device?</string>
+    <string name="clear_history">Clear</string>
+    <string name="session_history_cleared">Local session history cleared.</string>
+    <string name="export_sessions">Export CSV</string>
+    <string name="session_export_saved">Cook sessions saved to the chosen location.</string>
+    <string name="session_export_failed">Could not save the CSV. Choose another location and try again.</string>
     <string name="connect_your_grill">Connect your grill</string>
     <string name="connection_intro">Try the demo first, or connect to your AKORN. One connection at a time.</string>
     <string name="try_demo">Try demo</string>
+    <string name="configure_demo">Configure simulation</string>
+    <string name="demo_settings_title">Configure simulated grill</string>
+    <string name="demo_settings_help">Simulation only. These settings never connect to or change a grill. Enter temperatures in Celsius from -17.8 to 398.9; choose the simulated controller unit and status reports below.</string>
+    <string name="demo_pit_current">Pit current °C</string>
+    <string name="demo_pit_target">Pit target °C</string>
+    <string name="demo_probe1_current">Probe 1 current °C</string>
+    <string name="demo_probe1_target">Probe 1 target °C</string>
+    <string name="demo_probe2_current">Probe 2 current °C</string>
+    <string name="demo_probe2_target">Probe 2 target °C</string>
+    <string name="demo_native_unit">Simulated controller temperature unit</string>
+    <string name="demo_fan_report">Simulated fan report</string>
+    <string name="demo_fan_percent">Simulated manual fan percent (1–100)</string>
+    <string name="demo_controller_timer">Simulated controller timer in minutes (blank = not reported)</string>
+    <string name="demo_controller_message">Simulated controller message</string>
+    <string name="demo_controller_state">Simulated controller state</string>
+    <string name="demo_invalid_report">Enter a manual fan value from 1 to 100 and a timer from 0 to 1440 minutes.</string>
+    <string name="demo_probe1_disconnected">Probe 1 disconnected</string>
+    <string name="demo_probe2_disconnected">Probe 2 disconnected</string>
+    <string name="demo_alarm_active">Alarm active</string>
+    <string name="demo_connection_failure">Simulate connection failure</string>
+    <string name="demo_invalid_temperature">Enter temperatures between -17.8 and 398.9 °C.</string>
+    <string name="demo_connection_failed">SIMULATION — connection unavailable; no telemetry received.</string>
+    <string name="demo_fixture_unavailable">The bundled demo fixture could not be read.</string>
+    <string name="run_simulation">Run simulation</string>
+    <string-array name="demo_unit_options">
+        <item>Fahrenheit</item>
+        <item>Celsius</item>
+    </string-array>
+    <string-array name="demo_fan_mode_options">
+        <item>Not reported</item>
+        <item>Off (simulated)</item>
+        <item>Auto (simulated)</item>
+        <item>Manual (simulated)</item>
+    </string-array>
+    <string-array name="demo_controller_message_options">
+        <item>Not reported</item>
+        <item>ErH (meaning unverified)</item>
+        <item>ErP (meaning unverified)</item>
+        <item>ErF (meaning unverified)</item>
+    </string-array>
+    <string-array name="demo_controller_state_options">
+        <item>Not reported</item>
+        <item>Off (simulated)</item>
+        <item>On (simulated)</item>
+    </string-array>
     <string name="disconnect">Disconnect</string>
     <string name="connect_by_wifi">Connect by Wi-Fi</string>
     <string name="wifi_connection_help">Use the device list in your router to find the grill IP address. The grill must already be connected to your Wi-Fi. Open-Akorn does not set up Wi-Fi.</string>
@@ -41,4 +175,22 @@
     <string name="find_nearby_akorn_devices">Find nearby AKORN devices</string>
     <string name="enter_device_name_manually">Or enter the device name manually</string>
     <string name="akorn_device_name">AKORN device name</string>
+    <string name="saved_grills">Saved grills</string>
+    <string name="saved_grills_help">Saved on this device only. Choose one to load its details, then tap Connect. Connecting stops the current session; selection never connects automatically.</string>
+    <string name="save_wifi_profile">Save this Wi-Fi setup</string>
+    <string name="save_bluetooth_profile">Save this Bluetooth setup</string>
+    <string name="save_grill_profile">Name this grill</string>
+    <string name="grill_profile_name">Grill name</string>
+    <string name="profile_loaded">%1$s loaded. Tap Connect to switch; nothing connected automatically.</string>
+    <string name="profile_saved">Grill profile saved on this device.</string>
+    <string name="profile_not_saved">Could not save this profile. Check the name and address; profiles are limited to 12 unique connections.</string>
+    <string name="forget_grill">Forget a grill</string>
+    <string name="grill_profile_forgotten">Grill profile removed from this device.</string>
+    <string name="no_saved_grills">No grill profiles saved yet.</string>
+    <string name="invalid_wifi_profile">Enter a valid private IPv4 address first.</string>
+    <string name="invalid_bluetooth_profile">Enter an exact Akorn-* advertised name first.</string>
+    <string name="profile_wifi">Wi-Fi</string>
+    <string name="profile_bluetooth">Bluetooth</string>
+    <string name="saved_grill_label">%1$s · %2$s · %3$s</string>
+    <string name="saved_grill_forget_label">%1$s · %2$s</string>
 </resources>

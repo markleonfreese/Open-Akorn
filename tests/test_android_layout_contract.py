@@ -36,6 +36,23 @@ def contrast_ratio(first, second):
 
 
 class AndroidLayoutContractTests(unittest.TestCase):
+    def test_display_unit_choice_is_local_per_saved_grill_and_graphs_stay_celsius(self):
+        layout = parse(RES / 'layout' / 'monitor_dashboard.xml')
+        ids = {node.attrib.get(ANDROID + 'id', '') for node in layout.iter()}
+        self.assertIn('@+id/displayUnitButton', ids)
+        height = next(node for node in layout.iter() if node.attrib.get(ANDROID + 'id') == '@+id/displayUnitButton').attrib.get(ANDROID + 'layout_height')
+        self.assertGreaterEqual(int(height.removesuffix('dp')), 48)
+        source = (ROOT / 'android/app/src/main/java/com/openakorn/app/DisplayUnit.kt').read_text()
+        activity = (ROOT / 'android/app/src/main/java/com/openakorn/app/MainActivity.kt').read_text()
+        strings = (RES / 'values' / 'strings.xml').read_text()
+        self.assertIn('per-grill display choices are local only', source.lower())
+        self.assertIn('displayPreferenceKey(GrillProfileTransport.WIFI_TCP', activity)
+        self.assertGreaterEqual(activity.count('displayPreferenceKey(GrillProfileTransport.BLUETOOTH'), 2)
+        self.assertIn('DisplayUnitPreferences.profileKey(savedProfile.id)', activity)
+        self.assertIn('DisplayUnitPreferences.savedProfileForConnection(', activity)
+        self.assertIn('migrateConnectionPreference', activity)
+        self.assertIn('graphs and exported history stay in Celsius', strings)
+
     @classmethod
     def setUpClass(cls):
         cls.panels = {
@@ -105,6 +122,31 @@ class AndroidLayoutContractTests(unittest.TestCase):
                     if node.attrib.get(ANDROID + 'id') == f'@+id/{button_id}'
                 )
                 self.assertEqual(button.attrib['style'], '?android:attr/buttonBarButtonStyle')
+    def test_dashboard_has_a_manual_quick_reconnect_action(self):
+        dashboard = self.panels['monitor_dashboard']
+        reconnect = next(
+            node for node in dashboard.iter('Button')
+            if node.attrib.get(ANDROID + 'id') == '@+id/quickReconnectButton'
+        )
+        self.assertEqual(reconnect.attrib[ANDROID + 'text'], '@string/reconnect_selected_grill')
+        self.assertEqual(reconnect.attrib[ANDROID + 'layout_height'], '48dp')
+        activity = (ROOT / 'android/app/src/main/java/com/openakorn/app/MainActivity.kt').read_text()
+        self.assertIn('quickReconnectButton).setOnClickListener', activity)
+
+    def test_android_reconnects_previous_read_only_transport_on_foreground(self):
+        activity = (ROOT / 'android/app/src/main/java/com/openakorn/app/MainActivity.kt').read_text()
+        on_start = re.search(r'override fun onStart\(\) \{(?P<body>.*?)\n    \}', activity, re.DOTALL)
+        on_stop = re.search(r'override fun onStop\(\) \{(?P<body>.*?)\n    \}', activity, re.DOTALL)
+        reconnect = re.search(r'private fun reconnectSelectedTransport\(\) \{(?P<body>.*?)\n    \}', activity, re.DOTALL)
+        self.assertIsNotNone(on_start)
+        self.assertIsNotNone(on_stop)
+        self.assertIsNotNone(reconnect)
+        self.assertIn('if (reconnectWhenForeground)', on_start.group('body'))
+        self.assertIn('handler.post { reconnectSelectedTransport() }', on_start.group('body'))
+        self.assertIn('activeSource == "tcp" || activeSource == "ble"', on_stop.group('body'))
+        self.assertIn('startTcpFromInput()', reconnect.group('body'))
+        self.assertIn('startBleFromInput()', reconnect.group('body'))
+        self.assertNotIn('demo', on_stop.group('body'))
 
     def test_wifi_setup_explains_manual_ip_and_existing_network_requirement(self):
         setup_texts = [node.attrib.get(ANDROID + 'text') for node in self.panels['connection_setup'].iter()]
@@ -123,6 +165,41 @@ class AndroidLayoutContractTests(unittest.TestCase):
         self.assertEqual(ip_field.attrib[ANDROID + 'hint'], '@string/grill_ip_address')
         self.assertIn('192.168.1.50', self.string_values['grill_ip_address'])
 
+    def test_saved_grill_profiles_are_visible_local_only_and_do_not_auto_connect(self):
+        setup = self.panels['connection_setup']
+        ids = {
+            node.attrib[ANDROID + 'id'].removeprefix('@+id/')
+            for node in setup.iter()
+            if ANDROID + 'id' in node.attrib
+        }
+        self.assertTrue({'savedGrillsButton', 'saveWifiProfileButton', 'saveBluetoothProfileButton'}.issubset(ids))
+        self.assertIn('on this device only', self.string_values['saved_grills_help'].lower())
+        self.assertIn('tap connect', self.string_values['saved_grills_help'].lower())
+
+        activity = (ROOT / 'android/app/src/main/java/com/openakorn/app/MainActivity.kt').read_text()
+        load_profile = re.search(
+            r'private fun loadGrillProfile\(profile: GrillProfile\) \{(?P<body>.*?)\n    \}',
+            activity,
+            re.DOTALL,
+        )
+        self.assertIsNotNone(load_profile)
+        self.assertNotRegex(load_profile.group('body'), r'\b(startTcp|startBle|connectBle)\(')
+
+        manifest = parse(ROOT / 'android/app/src/main/AndroidManifest.xml')
+        application = manifest.find('application')
+        self.assertEqual(application.attrib[ANDROID + 'allowBackup'], 'false')
+
+    def test_android_session_csv_export_uses_a_user_chosen_document(self):
+        activity = (ROOT / 'android/app/src/main/java/com/openakorn/app/MainActivity.kt').read_text()
+        csv_source = (ROOT / 'android/app/src/main/java/com/openakorn/app/CookSessionCsv.kt').read_text()
+        self.assertIn('setPositiveButton(R.string.export_sessions)', activity)
+        self.assertIn('Intent.ACTION_CREATE_DOCUMENT', activity)
+        self.assertIn('Intent.CATEGORY_OPENABLE', activity)
+        self.assertIn('CookSessionCsv.encode(sessions)', activity)
+        self.assertIn('openOutputStream(destination)', activity)
+        self.assertIn('session_started_at_utc', csv_source)
+        self.assertIn('probe2_target_c', csv_source)
+
     def test_dynamic_connection_alarm_and_fan_status_are_accessible_live_regions(self):
         ids = {
             node.attrib[ANDROID + 'id'].removeprefix('@+id/'): node
@@ -130,7 +207,7 @@ class AndroidLayoutContractTests(unittest.TestCase):
             for node in panel.iter()
             if ANDROID + 'id' in node.attrib
         }
-        for name in ('statusText', 'detailText', 'fanStatusText', 'alarmStatusText'):
+        for name in ('statusText', 'detailText', 'fanStatusText', 'alarmStatusText', 'controllerTimerStatusText', 'controllerMessageStatusText'):
             with self.subTest(view=name):
                 self.assertEqual(ids[name].attrib[ANDROID + 'accessibilityLiveRegion'], 'polite')
 
@@ -153,6 +230,58 @@ class AndroidLayoutContractTests(unittest.TestCase):
                     if node.attrib.get(ANDROID + 'accessibilityHeading') == 'true'
                 }
                 self.assertTrue(labels.issubset(headings), f'missing headings: {labels - headings}')
+
+    def test_graph_accessibility_exposes_the_values_plotted_by_android(self):
+        graph_layout = (RES / 'layout' / 'monitor_dashboard.xml').read_text()
+        graph_view = (ROOT / 'android/app/src/main/java/com/openakorn/app/TemperatureGraphView.kt').read_text()
+        summary = (ROOT / 'android/app/src/main/java/com/openakorn/app/TemperatureGraphAccessibility.kt').read_text()
+
+        self.assertIn('android:importantForAccessibility="yes"', graph_layout)
+        self.assertIn('contentDescription = TemperatureGraphAccessibility.describe(value)', graph_view)
+        self.assertIn('probe?.currentC?.asGraphTemperature()', summary)
+        self.assertIn('probe?.targetC?.asGraphTemperature()', summary)
+
+    def test_android_cook_sessions_are_local_bounded_and_exclude_demo(self):
+        dashboard = self.panels['monitor_dashboard']
+        button = next(
+            node for node in dashboard.iter('Button')
+            if node.attrib.get(ANDROID + 'id') == '@+id/cookSessionsButton'
+        )
+        self.assertGreaterEqual(int(button.attrib[ANDROID + 'layout_height'].removesuffix('dp')), 48)
+        self.assertIn('session_storage_note', self.string_names)
+        self.assertIn('clear_session_history', self.string_names)
+
+        activity = (ROOT / 'android/app/src/main/java/com/openakorn/app/MainActivity.kt').read_text()
+        model = (ROOT / 'android/app/src/main/java/com/openakorn/app/CookSessionHistory.kt').read_text()
+        self.assertIn('!snapshot.demo', activity)
+        self.assertIn('cookSessions.record(snapshot.source', activity)
+        self.assertIn('demo: Boolean', model)
+        self.assertIn('if (demo)', model)
+        self.assertIn('const val MAX_SESSIONS = 8', model)
+        self.assertIn('const val MAX_SAMPLES_PER_SESSION = 720', model)
+        self.assertIn('const val SAMPLE_INTERVAL_MILLIS = 60_000L', model)
+        self.assertIn('preferences.edit().putString("history_v1", value).apply()', activity)
+
+    def test_native_simulator_can_configure_probe_alarm_and_connection_states(self):
+        setup = self.panels['connection_setup']
+        button = next(
+            node for node in setup.iter('Button')
+            if node.attrib.get(ANDROID + 'id') == '@+id/demoSettingsButton'
+        )
+        self.assertGreaterEqual(int(button.attrib[ANDROID + 'layout_height'].removesuffix('dp')), 48)
+        self.assertIn('demo_probe1_disconnected', self.string_names)
+        self.assertIn('demo_probe2_disconnected', self.string_names)
+        self.assertIn('demo_alarm_active', self.string_names)
+        self.assertIn('demo_connection_failure', self.string_names)
+
+        activity = (ROOT / 'android/app/src/main/java/com/openakorn/app/MainActivity.kt').read_text()
+        model = (ROOT / 'android/app/src/main/java/com/openakorn/app/DemoScenario.kt').read_text()
+        self.assertIn('promptDemoScenario()', activity)
+        self.assertIn('DemoScenario(', activity)
+        self.assertIn('store.disconnect("demo", demo = true)', activity)
+        self.assertIn('fun applyTo(base: TelemetryReading)', model)
+        self.assertIn('probe2Disconnected', model)
+        self.assertIn('alarm = alarmActive', model)
 
     def test_layout_strings_exist_and_primary_text_colors_meet_contrast_target(self):
         for panel in self.panels.values():
@@ -186,10 +315,14 @@ class AndroidLayoutContractTests(unittest.TestCase):
 
     def test_pwa_narrow_header_keeps_install_action_and_brand_on_one_line(self):
         css = (ROOT / 'pwa' / 'styles.css').read_text()
-        narrow = re.search(r'@media\s*\(max-width:\s*370px\)\s*\{(?P<rules>[^}]+(?:\}[^}]+)*)\}', css)
+        html = (ROOT / 'pwa' / 'index.html').read_text()
+        narrow = re.search(r'@media\s*\(max-width:\s*520px\)\s*\{(?P<rules>[^}]+(?:\}[^}]+)*)\}', css)
         self.assertIsNotNone(narrow)
         rules = narrow.group('rules')
-        self.assertIn('.brand .eyebrow { display: none; }', rules)
+        brand = re.search(r'<div class="brand">(?P<body>.*?)</div>\s*</div>', html, re.DOTALL)
+        self.assertIsNotNone(brand)
+        self.assertNotIn('eyebrow', brand.group('body'))
+        self.assertIn('<h1>Open-Akorn</h1>', brand.group('body'))
         self.assertIn('h1 { font-size: 22px; white-space: nowrap; }', rules)
         self.assertIn('.install-button { flex: 0 0 auto; min-height: 48px;', rules)
         self.assertIn('white-space: nowrap;', rules)

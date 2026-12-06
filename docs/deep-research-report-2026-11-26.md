@@ -20,6 +20,10 @@ Both are MIT licensed; retain copyright and licence notices for reused code. Pre
 
 The supplied Char-Griller_2.0.8_APKPure.apk SHA-256 is bc5983764a8802927a3d7f13b9b2c2c821b4ddb72e4df38babccd93fd1bdb4d2. Static DEX inspection, not installation/execution, found com.jdkj.grill, BleBlueImpl, ConnectWifiActivity, SetTempActivity, UUID references in com.jdkj.grill.impl.b, TCP socket classes, and a separate DatagramSocket path referencing 3333 (com.jdkj.grill.c.b.b.m). UDP purpose is not established. APK authenticity and full decompilation remain outstanding.
 
+### Follow-up static review — 1 December 2026
+
+The owner re-supplied the APK; its hash matches the earlier record. Metadata reports package `com.jdkj.grill`, Android version 2.0.8/code 208, min SDK 24 and target SDK 34. A bounded Androguard DEX cross-reference pass confirmed app-owned TCP, UDP and BLE GATT call sites and activity references for local connectivity, targets, timer, power, sessions and settings. It found no app-owned HTTP/HTTPS client call sites or Char-Griller API hostname literal. This does not prove the app has no vendor-service dependency: the pass is not a complete decompilation or exhaustive runtime/call-graph analysis, and dynamic configuration is not ruled out. The APK was not installed or executed; authenticity remains unverified.
+
 Three-source agreement (APK, community and [official Opulinks documentation](https://opulinks-tech.github.io/QuickDev-Framework-User-Guide/application-guide/wifi_provision_via_ble.html)):
 - GATT service 0000AAAA-0000-1000-8000-00805F9B34FB.
 - Write/data input 0000BBB0-0000-1000-8000-00805F9B34FB.
