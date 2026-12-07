@@ -143,6 +143,14 @@ class MonitorTests(unittest.TestCase):
             assembler.accept(b'\xff')
         self.assertEqual([decode(FRAME, 20)], assembler.accept(BLE_STATUS_HEADER + FRAME))
 
+    def test_ble_frame_assembler_reset_discards_previous_session_fragment(self):
+        assembler = BleStatusFrameAssembler()
+        self.assertEqual([], assembler.accept(BLE_STATUS_HEADER + FRAME[:11]))
+
+        assembler.reset()
+
+        self.assertEqual([decode(FRAME, 20)], assembler.accept(BLE_STATUS_HEADER + FRAME))
+
     def test_stale_and_disconnected_never_live(self):
         state = Snapshot()
         self.assertEqual(state.get()['state'], 'waiting')

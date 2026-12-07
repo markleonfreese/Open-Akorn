@@ -110,6 +110,19 @@ class ProtocolFixtureTest {
     }
 
     @Test
+    fun bleFrameAssemblerResetDiscardsPreviousSessionFragment() {
+        val assembler = BleStatusFrameAssembler()
+        val frame = AkornProtocol.fromHex(
+            AkornProtocol.BLE_STATUS_HEADER_HEX + "006900e110000045006003e81000100010321100",
+        )
+        assertEquals(0, assembler.accept(frame.copyOfRange(0, 15)).size)
+
+        assembler.reset()
+
+        assertEquals(listOf(AkornProtocol.decodeBle(frame)), assembler.accept(frame))
+    }
+
+    @Test
     fun androidDemoLoadsTheNamedSyntheticTcpFixture() {
         val root = File(requireNotNull(System.getProperty("openAkornRoot")))
         val reading = File(root, "protocol-fixtures/status.csv").useLines { lines ->
