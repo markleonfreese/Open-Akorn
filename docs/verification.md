@@ -13,6 +13,12 @@
 - These reports establish observed local BLE/TCP activity on the owner's phone, not complete protocol semantics, continuous availability, or vendor-server independence. They did not establish the code-entry exchange or Wi-Fi provisioning payload. Current BLE frame assembly tests address fragmented status notifications; they do not implement pairing or provisioning.
 - The new capture workflow therefore requires checking for ACL data before treating a bug report as useful evidence of the code write. The APK also logs its generated four-digit challenge in Logcat, so the full report can expose it.
 
+## Static Wi-Fi onboarding call path — 9 Dec 2026 AWST
+
+- Partial JADX inspection of the supplied APK now traces Wi-Fi scan request and response handling, network selection, SSID/password frame construction, local transport submission, and GATT callbacks for scan/provisioning status. This upgrades the earlier class-name-only lead to a static call-path finding, but the frame was not validated against controller firmware and no credential was sent.
+- Owner phone reports show the Wi-Fi setup screen was opened, but no password was submitted. The embedded snoop summaries lacked ACL records; no BLE provisioning write or successful network change was observed. The local Wi-Fi provisioning feature remains unimplemented and must not be inferred from matching Opulinks UUIDs alone.
+- Updated `docs/wifi-provisioning-research.md`, `docs/research.md`, and the legacy parity matrix with the distinction between APK static flow, prior phone screen/log evidence, generic Opulinks SDK guidance, and still-unverified physical protocol behavior.
+
 ## APK third-party HTTP references — 5 Dec 2026 AWST
 
 - Full-DEX static API-reference inspection found the legacy APK's `HttpURLConnection` calls inside Tencent Bugly library classes and URL literals for Bugly reporting/trace endpoints. No app-owned HTTP client call site or Char-Griller API hostname was found. The application class has no static `CrashReport.initCrashReport` call, and the merged manifest contains no Bugly initialization provider; no conclusion about runtime reporting can be made without running the APK.
