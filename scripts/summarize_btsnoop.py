@@ -141,6 +141,74 @@ def _att_event(payload: bytes) -> tuple[str, int | None, int] | None:
     return name, None, max(0, len(payload) - 1)
 
 
+def _l2cap_fragment(
+    packet: bytes,
+    direction: str,
+    pending: dict[tuple[str, int], tuple[int, bytearray]],
+    counts: Counter[str],
+) -> tuple[int, bytes] | None:
+    """Return a complete L2CAP PDU, reassembling HCI ACL fragments by link."""
+    if len(packet) < 5:
+        counts["malformed_acl"] += 1
+        return None
+    handle_flags = int.from_bytes(packet[1:3], "little")
+    handle = handle_flags & 0x0FFF
+    packet_boundary = (handle_flags >> 12) & 0x03
+    acl_len = int.from_bytes(packet[3:5], "little")
+    fragment = packet[5:]
+    if acl_len != len(fragment):
+        counts["unparsed_acl"] += 1
+        return None
+
+    key = (direction, handle)
+    if packet_boundary == 0x01:  # continuation
+        current = pending.get(key)
+        if current is None:
+            counts["unparsed_acl"] += 1
+            return None
+        expected, assembled = current
+        assembled.extend(fragment)
+        if len(assembled) > expected or len(assembled) > MAX_PACKET_SIZE:
+            pending.pop(key, None)
+            counts["malformed_acl"] += 1
+            return None
+        counts["acl_continuation"] += 1
+        if len(assembled) < expected:
+            return None
+        pending.pop(key, None)
+        l2cap = bytes(assembled)
+    elif packet_boundary in (0x00, 0x02):  # first fragment or an unfragmented PDU
+        # A new start supersedes a truncated prior PDU on the same ACL link.
+        if key in pending:
+            pending.pop(key, None)
+            counts["incomplete_l2cap"] += 1
+        if len(fragment) < 4:
+            counts["unparsed_acl"] += 1
+            return None
+        l2cap_len = int.from_bytes(fragment[:2], "little")
+        expected = 4 + l2cap_len
+        if expected > MAX_PACKET_SIZE:
+            counts["malformed_acl"] += 1
+            return None
+        if len(fragment) > expected:
+            counts["malformed_acl"] += 1
+            return None
+        if len(fragment) < expected:
+            pending[key] = (expected, bytearray(fragment))
+            counts["acl_fragment_start"] += 1
+            return None
+        if len(fragment) != expected:
+            counts["unparsed_acl"] += 1
+            return None
+        l2cap = fragment
+    else:  # Reserved/previously-used PB values are not interpreted.
+        counts["unparsed_acl"] += 1
+        return None
+
+    cid = int.from_bytes(l2cap[2:4], "little")
+    return cid, l2cap[4:]
+
+
 def summarize(data: bytes) -> str:
     """Return a payload-redacted timeline of a btsnoop HCI H4 capture."""
     datalink, records = _read_records(data)
@@ -150,10 +218,17 @@ def summarize(data: bytes) -> str:
     first_time = records[0].timestamp if records else 0
     last_time = first_time
     truncated_records = 0
+    pending_l2cap: dict[tuple[str, int], tuple[int, bytearray]] = {}
+    previous_drops = 0
 
     for record in records:
         last_time = record.timestamp
-        truncated_records += record.original_length > len(record.packet)
+        truncated = record.original_length > len(record.packet)
+        truncated_records += truncated
+        if record.cumulative_drops > previous_drops or truncated:
+            counts["incomplete_l2cap"] += len(pending_l2cap)
+            pending_l2cap.clear()
+        previous_drops = max(previous_drops, record.cumulative_drops)
         packet = record.packet
         if not packet:
             counts["empty"] += 1
@@ -168,19 +243,10 @@ def summarize(data: bytes) -> str:
             continue
         if kind == 0x02:
             counts["acl"] += 1
-            if len(packet) < 5:
-                counts["malformed_acl"] += 1
+            l2cap_pdu = _l2cap_fragment(packet, direction, pending_l2cap, counts)
+            if l2cap_pdu is None:
                 continue
-            acl_len = int.from_bytes(packet[3:5], "little")
-            if acl_len != len(packet) - 5 or acl_len < 4:
-                counts["unparsed_acl"] += 1
-                continue
-            l2cap_len = int.from_bytes(packet[5:7], "little")
-            cid = int.from_bytes(packet[7:9], "little")
-            l2cap_payload = packet[9:]
-            if l2cap_len != len(l2cap_payload):
-                counts["unparsed_acl"] += 1
-                continue
+            cid, l2cap_payload = l2cap_pdu
             if cid == 0x0004:
                 counts["att_pdu"] += 1
                 event = _att_event(l2cap_payload)
@@ -206,6 +272,7 @@ def summarize(data: bytes) -> str:
         counts["other_hci"] += 1
 
     duration = max(0, last_time - first_time) / 1_000_000 if records else 0
+    counts["incomplete_l2cap"] += len(pending_l2cap)
     lines = [
         f"btsnoop version 1; HCI UART/H4 datalink ({datalink})",
         f"Records: {len(records)}; capture span: {duration:.3f}s relative (wall-clock time omitted)",
@@ -215,7 +282,10 @@ def summarize(data: bytes) -> str:
         ),
         "ACL summary: " + ", ".join(
             f"{kind}={counts[kind]}"
-            for kind in ("att_pdu", "smp_pdu", "non_att_l2cap", "unparsed_acl", "malformed_acl")
+            for kind in (
+                "att_pdu", "smp_pdu", "non_att_l2cap", "acl_fragment_start",
+                "acl_continuation", "incomplete_l2cap", "unparsed_acl", "malformed_acl",
+            )
         ),
         "SMP pairing/security operations (separate from app-level GATT writes):",
     ]
