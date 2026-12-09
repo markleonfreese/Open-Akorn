@@ -114,6 +114,8 @@ class MainActivity : Activity() {
     private var pendingBleName: String? = null
     private var pendingBleDiscovery = false
     private var bleConnectionAttempts = 0
+    private var bleAutoReconnectAttempts = 0
+    private var bleAutoReconnectRunnable: Runnable? = null
     private var lastConnectionTransport: GrillProfileTransport? = null
     private var reconnectWhenForeground = false
     private var activityInForeground = false
@@ -143,7 +145,7 @@ class MainActivity : Activity() {
         override fun onConnectionStateChange(gatt: BluetoothGatt, status: Int, newState: Int) {
             if (!isCurrentGatt(gatt)) return
             if (status != BluetoothGatt.GATT_SUCCESS) {
-                failGatt(gatt, "Bluetooth connection ended. Tap Connect to retry.")
+                failGatt(gatt, "Bluetooth connection ended.", retryable = true)
                 return
             }
             if (newState == BluetoothProfile.STATE_CONNECTED) {
@@ -162,10 +164,9 @@ class MainActivity : Activity() {
                 handler.post {
                     if (bleGatt === gatt) {
                         bleGatt = null
-                        stopMonitoringService()
                         store.disconnect("ble", demo = false)
-                        showDetail("Bluetooth disconnected. Tap Connect to retry.")
                         closeGatt(gatt)
+                        scheduleBleReconnect("Bluetooth disconnected.")
                     }
                 }
             }
@@ -970,6 +971,7 @@ class MainActivity : Activity() {
             return
         }
         stopTransportOnly()
+        bleAutoReconnectAttempts = 0
         lastConnectionTransport = GrillProfileTransport.BLUETOOTH
         lastConnection.save(GrillProfileTransport.BLUETOOTH, name)
         displayConnectionKey = displayPreferenceKey(GrillProfileTransport.BLUETOOTH, name)
@@ -984,8 +986,9 @@ class MainActivity : Activity() {
         connectBle(device, session)
     }
 
-    private fun startBle(name: String) {
+    private fun startBle(name: String, automaticRetry: Boolean = false) {
         stopTransportOnly()
+        if (!automaticRetry) bleAutoReconnectAttempts = 0
         lastConnectionTransport = GrillProfileTransport.BLUETOOTH
         lastConnection.save(GrillProfileTransport.BLUETOOTH, name)
         displayConnectionKey = displayPreferenceKey(GrillProfileTransport.BLUETOOTH, name)
@@ -1026,7 +1029,8 @@ class MainActivity : Activity() {
                 stopBleScan()
                 if (bleGatt == null) {
                     store.disconnect("ble", demo = false)
-                    showDetail("No matching device was found. Check the exact Akorn-* name and try again.")
+                    showDetail("No matching device was found. Check the exact Akorn-* name.")
+                    scheduleBleReconnect("No matching Bluetooth device was found.")
                     render()
                 }
             }
@@ -1098,7 +1102,7 @@ class MainActivity : Activity() {
                 if (isCurrentSession(session, "ble") && bleGatt === gatt &&
                     store.snapshot(SystemClock.elapsedRealtime()).reading == null
                 ) {
-                    failGatt(gatt, "Bluetooth did not produce a fresh status reading. Tap Connect to retry.")
+                    failGatt(gatt, "Bluetooth did not produce a fresh status reading.", retryable = true)
                 }
             }, BLE_CONNECT_TIMEOUT_MS)
         } catch (_: SecurityException) {
@@ -1138,23 +1142,71 @@ class MainActivity : Activity() {
                 readings.forEach { reading ->
                     store.publish(reading, "ble", demo = false, nowMillis = SystemClock.elapsedRealtime())
                 }
+                bleAutoReconnectAttempts = 0
+                cancelBleAutoReconnect()
                 showDetail("Read-only Bluetooth status • fresh notification received")
                 render()
             }
         }
     }
 
-    private fun failGatt(gatt: BluetoothGatt, message: String) {
+    private fun failGatt(gatt: BluetoothGatt, message: String, retryable: Boolean = false) {
         handler.post {
             if (isCurrentGatt(gatt)) {
                 bleGatt = null
-                stopMonitoringService()
                 store.disconnect("ble", demo = false)
-                showDetail(message)
                 closeGatt(gatt)
+                if (retryable) {
+                    scheduleBleReconnect(message)
+                } else {
+                    stopMonitoringService()
+                    showDetail(message)
+                }
                 render()
             }
         }
+    }
+
+    private fun scheduleBleReconnect(reason: String) {
+        if (activeSource != "ble" || lastConnectionTransport != GrillProfileTransport.BLUETOOTH ||
+            !monitoringServiceStarted || bleAutoReconnectRunnable != null
+        ) return
+
+        val retryNumber = bleAutoReconnectAttempts + 1
+        val delay = BleReconnectPolicy.delayMillis(retryNumber)
+        if (delay == null) {
+            stopMonitoringService()
+            showDetail("$reason Automatic reconnect stopped after ${BleReconnectPolicy.MAX_RETRIES} attempts. Tap Reconnect to try again.")
+            render()
+            return
+        }
+
+        bleAutoReconnectAttempts = retryNumber
+        showDetail("$reason Retrying the read-only Bluetooth connection in ${delay / 1_000}s ($retryNumber/${BleReconnectPolicy.MAX_RETRIES}).")
+        val reconnect = Runnable {
+            bleAutoReconnectRunnable = null
+            if (activeSource != "ble" || lastConnectionTransport != GrillProfileTransport.BLUETOOTH ||
+                !monitoringServiceStarted || bleGatt != null || bleScanner != null
+            ) return@Runnable
+            val endpoint = lastConnection.load()?.takeIf {
+                it.transport == GrillProfileTransport.BLUETOOTH
+            }?.endpoint
+            if (endpoint.isNullOrBlank()) {
+                stopMonitoringService()
+                showDetail("The saved Bluetooth device is unavailable. Tap Reconnect to try again.")
+                render()
+                return@Runnable
+            }
+            startBle(endpoint, automaticRetry = true)
+        }
+        bleAutoReconnectRunnable = reconnect
+        handler.postDelayed(reconnect, delay)
+        render()
+    }
+
+    private fun cancelBleAutoReconnect() {
+        bleAutoReconnectRunnable?.let(handler::removeCallbacks)
+        bleAutoReconnectRunnable = null
     }
 
     private fun closeGatt(gatt: BluetoothGatt) {
@@ -1191,6 +1243,7 @@ class MainActivity : Activity() {
     }
 
     private fun stopTransportOnly() {
+        cancelBleAutoReconnect()
         sessionGate.invalidate()
         probeTargetAlertTracker.reset()
         pitTargetAlertTracker.reset()
@@ -1214,6 +1267,7 @@ class MainActivity : Activity() {
 
     private fun stopCurrentTransport(message: String) {
         stopTransportOnly()
+        bleAutoReconnectAttempts = 0
         stopMonitoringService()
         val previous = activeSource
         activeSource = "none"
