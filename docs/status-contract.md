@@ -20,6 +20,7 @@ Version 2 is the shared meaning of a status sample across the Python gateway, An
     "controller_error_code": null,
     "timer_raw": "1000",
     "controller_timer_minutes": null,
+    "fan_raw": 4146,
     "alarm": null,
     "fan_mode": "auto",
     "fan_percent": null
@@ -33,6 +34,7 @@ Version 2 is the shared meaning of a status sample across the Python gateway, An
 - Temperatures in the 20-byte profile are native Celsius or Fahrenheit according to the packed status unit flag. Both `_c` and `_f` fields are normalized equivalents, derived exactly once. Dashboard readings and alerts can be displayed in locally selected Celsius or Fahrenheit; Android stores the choice by saved-grill profile ID (migrating prior endpoint preferences), with hashed endpoint keys for unsaved grills. The PWA stores it in the current browser per gateway origin. Unknown/malformed source units fail closed. Graphs, archived session values, CSV and MQTT remain canonical Celsius. Display-unit selection never writes the controller's unit.
 - Current sentinel 1000 and target sentinel 4096 map to JSON null; a measured zero remains zero. A disconnected probe is unavailable, not zero.
 - The APK's alarm semantics are not established by the evidence reviewed here. `alarm` stays null and must be shown as unknown/unavailable. The fan setting and timer are exposed as reported read-only values using the static APK parser's offsets and encoding; the community interpretation remains separate evidence and is not auto-detected. The older 16-byte frame is a separate community-reported candidate whose native unit and status semantics are unresolved; Python and Android reject it with `ambiguous-status-profile` instead of interpreting the temperatures as Fahrenheit. It is not an enabled live profile.
+- `fan_raw` preserves the big-endian word at bytes 16–17 even when the static APK-derived mode/percentage mapping does not recognize it. Android and PWA show an unclassified raw value with its meaning explicitly unverified instead of discarding it as plain “Unknown.” This diagnostic is not evidence of fan motion or a command value. Timer raw `0x1000` is displayed as “not set (APK-derived),” matching the static decoder's unset sentinel; timer running/paused behavior remains unknown.
 - The legacy APK UI maps the status word's tens digit 1/2/3 to the literal labels `ErH`/`ErP`/`ErF`. The normalized `controller_error_code` field preserves only one of those strings; it does not classify an alarm or assign a meaning. This static interpretation is not physically/model verified.
 - `controller_state` is reported as `on`/`off` only for understood status digit values; other values are null. It is observational only. It does not trigger any command.
 - The Python API sends `Cache-Control: no-store`. The PWA service worker may cache only versioned application assets and always fetches `/api/status` from the network. It clears readings on timeout or gateway loss.

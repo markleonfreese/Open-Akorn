@@ -31,6 +31,7 @@ class MonitorTests(unittest.TestCase):
         self.assertIsNone(v['alarm'])
         self.assertIsNone(v['fan_percent'])
         self.assertIsNone(v['controller_timer_minutes'])
+        self.assertEqual(v['fan_raw'], 4146)
 
     def test_demo_reading_supports_configured_temperatures_probes_and_alarm(self):
         value = demo_reading(
@@ -62,7 +63,16 @@ class MonitorTests(unittest.TestCase):
         v = decode(FRAME[:16] + bytes([0, 5, 17, 0]), 20)
         self.assertEqual(v['fan_mode'], 'manual')
         self.assertEqual(v['fan_percent'], 5)
+        self.assertEqual(v['fan_raw'], 5)
         self.assertIsNone(v['alarm'])
+
+    def test_unclassified_fan_setting_keeps_raw_value_for_diagnostics(self):
+        frame = bytearray(FRAME)
+        frame[16:18] = (512).to_bytes(2, 'big')
+        reading = decode(bytes(frame), 20)
+        self.assertIsNone(reading['fan_mode'])
+        self.assertIsNone(reading['fan_percent'])
+        self.assertEqual(reading['fan_raw'], 512)
 
     def test_legacy_profile_fails_closed_without_native_unit_semantics(self):
         with self.assertRaisesRegex(ValueError, 'unresolved native unit'):

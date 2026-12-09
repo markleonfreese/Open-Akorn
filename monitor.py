@@ -73,6 +73,7 @@ def decode(frame, size):
     controller_error_code = None
     timer_raw = None
     controller_timer_minutes = None
+    fan_raw = None
     fan_mode = None
     fan_percent = None
     if size == 20:
@@ -96,6 +97,7 @@ def decode(frame, size):
         if timer_value != 0x1000:
             controller_timer_minutes = timer_value
         fan_value = struct.unpack_from('>H', frame, 16)[0]
+        fan_raw = fan_value
         if f'{fan_value:x}'.startswith('1'):
             fan_mode = 'auto'
         elif fan_value == 0:
@@ -130,6 +132,7 @@ def decode(frame, size):
                 native_unit=native_unit, controller_state=controller_state,
                 controller_error_code=controller_error_code,
                 timer_raw=timer_raw, controller_timer_minutes=controller_timer_minutes,
+                fan_raw=fan_raw,
                 raw_hex=frame.hex(), frame_size=size)
 
 
@@ -395,7 +398,8 @@ def api_status(state, demo, source=None):
     if reading is not None:
         reading = {key: reading.get(key) for key in
                    ('pit', 'probe1', 'probe2', 'alarm', 'fan_mode', 'fan_percent',
-                    'native_unit', 'controller_state', 'controller_error_code', 'timer_raw', 'controller_timer_minutes')}
+                    'native_unit', 'controller_state', 'controller_error_code', 'timer_raw',
+                    'controller_timer_minutes', 'fan_raw')}
     return {
         'schema_version': 2,
         'model': 'akorn-auto',

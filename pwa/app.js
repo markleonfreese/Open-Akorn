@@ -470,11 +470,15 @@ function renderStatus(payload) {
     ? reading.fan_mode === 'manual' && typeof reading.fan_percent === 'number'
       ? `Manual · ${reading.fan_percent}% reported`
       : `${reading.fan_mode} reported`
-    : 'Unknown');
+    : Number.isInteger(reading?.fan_raw)
+      ? `Unclassified raw setting 0x${reading.fan_raw.toString(16).padStart(4, '0').toUpperCase()} · meaning unverified`
+      : 'Unknown');
   const timerMinutes = reading?.controller_timer_minutes;
   const controllerTimer = Number.isInteger(timerMinutes) && timerMinutes >= 0
     ? `${String(Math.floor(timerMinutes / 60)).padStart(2, '0')}:${String(timerMinutes % 60).padStart(2, '0')} reported`
-    : 'Not reported';
+    : reading?.timer_raw?.toLowerCase() === '1000'
+      ? 'Not set (APK-derived)'
+      : 'Not reported';
   setTextIfChanged(document.querySelector('#controllerTimerStatus'), controllerTimer);
   const alarm = document.querySelector('#alarmStatus');
   setTextIfChanged(alarm, reading?.alarm === true ? 'Active' : reading?.alarm === false ? 'Inactive' : 'Unknown');

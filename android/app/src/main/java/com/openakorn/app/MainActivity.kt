@@ -1515,13 +1515,19 @@ class MainActivity : Activity() {
             "manual" -> reading.fanPercent?.let {
                 getString(R.string.fan_manual_reported, it)
             } ?: getString(R.string.fan_mode_reported, getString(R.string.manual))
-            else -> getString(R.string.unknown)
+            else -> reading.fanRaw?.let {
+                getString(R.string.fan_unclassified_raw, "%04x".format(Locale.ROOT, it))
+            } ?: getString(R.string.unknown)
         }
         fanStatusText.setTextIfChanged(fan)
         controllerTimerStatusText.setTextIfChanged(
             reading.controllerTimerMinutes?.let { minutes ->
                 getString(R.string.controller_timer_reported, "%02d:%02d".format(Locale.ROOT, minutes / 60, minutes % 60))
-            } ?: getString(R.string.controller_timer_unknown),
+            } ?: if (reading.timerRaw.equals("1000", ignoreCase = true)) {
+                getString(R.string.controller_timer_not_set)
+            } else {
+                getString(R.string.controller_timer_unknown)
+            },
         )
         val alarmText = when (reading.alarm) {
             true -> getString(R.string.alarm_active)

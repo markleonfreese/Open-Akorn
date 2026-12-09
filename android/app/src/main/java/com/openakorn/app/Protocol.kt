@@ -25,6 +25,7 @@ data class TelemetryReading(
     val controllerErrorCode: String? = null,
     val timerRaw: String? = null,
     val controllerTimerMinutes: Int? = null,
+    val fanRaw: Int? = null,
 )
 
 class AmbiguousStatusProfileException : IllegalArgumentException(
@@ -64,6 +65,7 @@ object AkornProtocol {
         var controllerErrorCode: String? = null
         val timerRaw: String?
         var controllerTimerMinutes: Int? = null
+        val fanRaw: Int?
         if (frameSize == 20) {
             // APK 2.0.8 parser: bytes 14..15 are packed decimal status;
             // bytes 16..17 are fan setting (0=off, 1..149=percent, 150=auto).
@@ -91,10 +93,12 @@ object AkornProtocol {
             val timerValue = readUnsignedShort(frame, 4)
             timerRaw = "%04x".format(timerValue)
             if (timerValue != 0x1000) controllerTimerMinutes = timerValue
+            fanRaw = readUnsignedShort(frame, 16)
         } else {
             require(unsigned(frame[4]) == 0 || unsigned(frame[4]) == 16) { "Unexpected legacy status byte" }
             require(unsigned(frame[5]) == 0) { "Unexpected legacy reserved byte" }
             timerRaw = null
+            fanRaw = null
         }
 
         return TelemetryReading(
@@ -102,19 +106,20 @@ object AkornProtocol {
             probe1 = probe(frame, 6, nativeUnit),
             probe2 = probe(frame, 10, nativeUnit),
             alarm = null,
-            fanMode = reportedFanMode(frame),
-            fanPercent = reportedFanPercent(frame),
+            fanMode = reportedFanMode(fanRaw),
+            fanPercent = reportedFanPercent(fanRaw),
             frameSize = frameSize,
             nativeUnit = nativeUnit,
             controllerState = controllerState,
             controllerErrorCode = controllerErrorCode,
             timerRaw = timerRaw,
             controllerTimerMinutes = controllerTimerMinutes,
+            fanRaw = fanRaw,
         )
     }
 
-    private fun reportedFanMode(frame: ByteArray): String? {
-        val value = readUnsignedShort(frame, 16)
+    private fun reportedFanMode(value: Int?): String? {
+        value ?: return null
         return when {
             value.toString(16).startsWith("1") -> "auto"
             value == 0 -> "off"
@@ -123,8 +128,8 @@ object AkornProtocol {
         }
     }
 
-    private fun reportedFanPercent(frame: ByteArray): Int? = readUnsignedShort(frame, 16).let { value ->
-        value.takeIf { !it.toString(16).startsWith("1") && it in 1..149 }
+    private fun reportedFanPercent(value: Int?): Int? = value?.let {
+        it.takeIf { !it.toString(16).startsWith("1") && it in 1..149 }
     }
 
     private fun probe(frame: ByteArray, offset: Int, unit: String): ProbeReading {

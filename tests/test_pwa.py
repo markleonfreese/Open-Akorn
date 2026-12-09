@@ -7,12 +7,13 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 from urllib.request import urlopen
 
-from monitor import Snapshot, server
+from monitor import FRAME, Snapshot, decode, server
 
 
 class PwaTests(unittest.TestCase):
     def setUp(self):
-        self.httpd = server(Snapshot(), False, 0, source='tcp')
+        self.snapshot = Snapshot()
+        self.httpd = server(self.snapshot, False, 0, source='tcp')
         self.worker = threading.Thread(target=self.httpd.serve_forever, daemon=True)
         self.worker.start()
         self.base = f'http://127.0.0.1:{self.httpd.server_port}'
@@ -46,6 +47,8 @@ class PwaTests(unittest.TestCase):
         self.assertIn('src="/temperature-display.js"', html)
         self.assertIn("localStorage?.getItem('open-akorn-chamber-alerts-v1')", script)
         self.assertIn("const summary = ['pit', 'probe1', 'probe2']", script)
+        self.assertIn('Unclassified raw setting 0x', script)
+        self.assertIn("reading?.timer_raw?.toLowerCase() === '1000'", script)
 
     def test_app_shell_assets_are_served_but_status_is_not_cached(self):
         for path in ('/', '/app.js', '/session-history.js', '/temperature-display.js', '/probe-target-alerts.js', '/chamber-drift-alerts.js', '/styles.css', '/service-worker.js',
@@ -69,6 +72,14 @@ class PwaTests(unittest.TestCase):
         self.assertEqual(payload['reconnect_count'], 0)
         self.assertEqual(payload['protocol_profile'], 'apk-2.0.8-20-byte-status')
         self.assertEqual(payload['protocol_validation'], 'static-only')
+
+    def test_status_api_preserves_raw_fan_value_and_timer_unset_marker(self):
+        self.snapshot.publish(decode(FRAME, 20))
+        with urlopen(self.base + '/api/status', timeout=3) as response:
+            payload = json.load(response)
+        self.assertEqual(payload['reading']['fan_raw'], 4146)
+        self.assertEqual(payload['reading']['timer_raw'], '1000')
+        self.assertIsNone(payload['reading']['controller_timer_minutes'])
 
     def test_chamber_alert_controls_require_real_fresh_samples_and_are_non_controlling(self):
         root = Path(__file__).resolve().parents[1]

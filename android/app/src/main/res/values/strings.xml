@@ -39,8 +39,10 @@
     <string name="manual">Manual</string>
     <string name="fan_manual_reported">Manual %1$d%% (reported)</string>
     <string name="fan_mode_reported">%1$s (reported)</string>
+    <string name="fan_unclassified_raw">Unclassified raw setting 0x%1$s; meaning unverified</string>
     <string name="controller_timer_reported">Controller timer reports %1$s</string>
     <string name="controller_timer_unknown">Controller timer not reported</string>
+    <string name="controller_timer_not_set">Controller timer reports not set (APK-derived)</string>
     <string name="alarm_active">Active</string>
     <string name="alarm_not_reported_active">Not reported active</string>
     <string name="controller_message_not_reported">Controller message: Not reported</string>
