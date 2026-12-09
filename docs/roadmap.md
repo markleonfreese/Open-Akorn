@@ -15,7 +15,7 @@
 ## Prototype status
 The parity implementation is code-complete for currently safe local features, pending owner-device and physical acceptance. Python gateway, shared fixtures, Android APK and PWA have local/CI checks. Physical device compatibility, owner usability, actual Android 10/11/12+ permissions, profile switching, Lenovo performance and phone-over-network access are still unverified. Simulated success is not hardware acceptance.
 
-The optional MQTT integration now includes read-only Home Assistant alarm, fan-mode, reading-age and last-seen entities alongside the existing current/target sensors. See `docs/ha-mqtt.md` and `docs/gateway-options.md`; a real Home Assistant registry check remains pending.
+The optional MQTT integration declares read-only Home Assistant alarm and fan-mode entities alongside reading-age, last-seen and the existing current/target sensors. Fresh decoded readings can report the APK-derived fan mode, but that mapping has not been checked on a physical grill; alarm status remains unknown and unavailable in the current decoder. Synthetic tests and broker smoke do not verify either physical meaning, and a real Home Assistant registry check remains pending. See `docs/ha-mqtt.md` and `docs/gateway-options.md`.
 
 ## Open Lid Mode — owner requirement, 9 December 2026 19:09 AWST
 
