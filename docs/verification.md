@@ -1,5 +1,12 @@
 # Verification — 28 Nov 2026 AWST
 
+## Unclassified fan diagnostics — 9 Dec 2026 AWST
+
+- Source commit `1f6a9fa239b6638bc3169fc74b38fd9b6b8ec36f` preserves the APK-derived fan word at bytes 16–17 as `fan_raw`; Android and PWA show unknown encodings in hexadecimal and label their meaning unverified. The APK-static `0x1000` timer sentinel now displays as “not set” rather than missing. No command path was added.
+- Local checks passed: Python 108/108, Node 28/28, Python `compileall`, JavaScript syntax check and `git diff --check`. Local Android Gradle remains unavailable because the Android SDK is absent.
+- Exact-source CI [48227014259](https://github.com/markleonfreese/Open-Akorn/actions/runs/48227014259) passed Python 3.11/3.13 and Android unit tests, lint and packaging. Its APK is 2,977,958 bytes, SHA-256 `2a3156aefd5000db6f53230b0ca26d7e40ff2bf19097aae7697034379e5b3f34`; ZIP integrity passed. Local copy: `/Users/markfreese/Downloads/open-akorn-ci-48227014259/open-akorn-debug-1f6a9fa239b6638bc3169fc74b38fd9b6b8ec36f/app-debug.apk`. This is ephemeral CI signing and has not been installed or tested on the Samsung phone or physical grill.
+- Official-app pairing is still pending. Before the owner enters the one-time code, use the existing [one-attempt Android HCI snoop procedure](legacy-app-pairing-capture.md). The supplied APK logs its generated challenge to Logcat, so the full bug report and raw snoop are private; the redacting summarizer omits payload values and device addresses. Stop if Wi-Fi credentials are requested. No pairing, provisioning, Open-Akorn write or vendor-server interception occurred in this update.
+
 ## TCP/BLE implementation review — 9 Dec 2026 AWST
 
 - Re-reviewed the Python and Android read-only transports against the shared fixtures and sanitized 5 Dec owner-phone observations. TCP uses explicit fixed 20-byte frames and rejects the ambiguous community 16-byte profile. BLE validates the observed synthetic 4-byte header plus 20-byte payload and reassembles split notifications without scanning for guessed boundaries. The prior phone report's 24-byte wrappers and split chunks are consistent with this implementation, but the reported payload was not panel-correlated and is not a hardware protocol fixture.
