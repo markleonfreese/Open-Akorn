@@ -1,8 +1,10 @@
 (function attachTemperatureDisplay(root) {
   function format(valueC, valueF, nativeUnit, displayUnit) {
     const nativeValue = nativeUnit === 'fahrenheit' ? valueF : valueC;
-    if (displayUnit === nativeUnit && typeof nativeValue === 'number' && Number.isFinite(nativeValue)) {
-      return nativeValue.toFixed(1);
+    if (displayUnit === nativeUnit) {
+      return typeof nativeValue === 'number' && Number.isFinite(nativeValue)
+        ? nativeValue.toFixed(1)
+        : '—';
     }
     if (typeof valueC !== 'number' || !Number.isFinite(valueC)) return '—';
     const displayed = displayUnit === 'fahrenheit' ? valueC * 9 / 5 + 32 : valueC;

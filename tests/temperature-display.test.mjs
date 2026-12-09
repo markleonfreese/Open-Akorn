@@ -22,3 +22,7 @@ test('shows unavailable when no valid current or native temperature exists', () 
   assert.equal(format(null, null, 'fahrenheit', 'fahrenheit'), '—');
   assert.equal(format(Number.NaN, 200, 'celsius', 'fahrenheit'), '—');
 });
+
+test('does not round-trip a missing native Fahrenheit value through rounded Celsius', () => {
+  assert.equal(format(93.3, null, 'fahrenheit', 'fahrenheit'), '—');
+});

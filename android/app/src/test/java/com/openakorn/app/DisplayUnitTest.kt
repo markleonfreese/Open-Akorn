@@ -34,6 +34,18 @@ class DisplayUnitTest {
     }
 
     @Test
+    fun missingNativeValueDoesNotRoundTripThroughRoundedCelsius() {
+        assertEquals(
+            null as Double?,
+            temperatureForDisplay(93.3, null, "fahrenheit", DisplayUnit.FAHRENHEIT),
+        )
+        assertEquals(
+            null as Double?,
+            temperatureForDisplay(null, 200, "celsius", DisplayUnit.CELSIUS),
+        )
+    }
+
+    @Test
     fun alternateDisplayStillUsesCanonicalCelsiusOnce() {
         assertEquals(
             26.7,

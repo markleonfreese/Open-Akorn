@@ -25,16 +25,11 @@ internal fun temperatureForDisplay(
     nativeUnit: String,
     displayUnit: DisplayUnit,
 ): Double? {
-    if (valueC == null || !valueC.isFinite()) {
-        return valueF?.toDouble()?.takeIf {
-            displayUnit == DisplayUnit.FAHRENHEIT && nativeUnit == "fahrenheit"
-        }
-    }
     return when {
-        displayUnit == DisplayUnit.FAHRENHEIT && nativeUnit == "fahrenheit" && valueF != null ->
-            valueF.toDouble()
-        displayUnit == DisplayUnit.CELSIUS && nativeUnit == "celsius" -> valueC
-        else -> displayUnit.fromCelsius(valueC)
+        displayUnit == DisplayUnit.FAHRENHEIT && nativeUnit == "fahrenheit" -> valueF?.toDouble()
+        displayUnit == DisplayUnit.CELSIUS && nativeUnit == "celsius" ->
+            valueC?.takeIf(Double::isFinite)
+        else -> valueC?.takeIf(Double::isFinite)?.let(displayUnit::fromCelsius)
     }
 }
 
