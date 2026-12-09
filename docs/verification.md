@@ -523,3 +523,9 @@
 
 - Android and PWA now render native controller whole-degree values without a trailing decimal (`200 °F`, `93 °C`). Conversions to the other display unit retain one decimal. This avoids suggesting false 0.1-degree precision and matches the integer values in the decoded status frame.
 - Regression checks cover native Fahrenheit/Celsius rendering precision and cross-unit conversion. This is source/test evidence only; the owner's earlier `199.9 °F` observation still needs a retest on the current APK against the panel.
+
+## PWA fail-closed telemetry freshness — 10 Dec 2026
+
+- The PWA now shares one real-reading predicate across dashboard values, graph samples, browser session history, and optional notification paths. A reading is accepted only when the gateway reports `live`, the source is TCP or BLE, the payload is not a demo, the reading is present, and its monotonic age is finite and between 0 and 5 seconds inclusive. Missing, negative/future, non-finite, or expired age is rejected. An inconsistent `live` response is labelled stale/unverified and its temperatures are hidden; a non-negative age remains visible for diagnosis.
+- The five-second boundary matches `monitor.Snapshot.get`; the gateway contract is unchanged. No controller command, alarm, protocol, or physical-device behavior changed.
+- Local verification: `node --test tests/*.test.cjs tests/*.test.mjs` passed 39/39; `python3 -m unittest discover -s tests` passed 136/136; JavaScript syntax, Python compilation and `git diff --check` passed. The Python tests use loopback and synthetic protocol fixtures. No grill, Android phone, emulator, hosted CI, provider, or live service was used.

@@ -181,9 +181,8 @@ function notifyProbeTargetReached(event) {
 }
 
 function updateProbeTargetAlerts(payload) {
-  const freshRealReading = payload?.state === 'live' && payload?.demo !== true &&
-    document.visibilityState === 'visible' && ['tcp', 'ble'].includes(payload?.source) &&
-    Number.isFinite(payload?.age_seconds) && payload.age_seconds <= 5 && payload?.reading;
+  const freshRealReading = window.OpenAkornSessionHistory.isFreshRealReading(payload) &&
+    document.visibilityState === 'visible';
   if (!freshRealReading || !probeTargetAlertsEnabled) {
     probeTargetAlertTracker.breakContinuity();
     return;
@@ -217,9 +216,8 @@ function notifyPitTargetReached(event) {
 }
 
 function updatePitTargetAlerts(payload) {
-  const freshRealReading = payload?.state === 'live' && payload?.demo !== true &&
-    document.visibilityState === 'visible' && ['tcp', 'ble'].includes(payload?.source) &&
-    Number.isFinite(payload?.age_seconds) && payload.age_seconds <= 5 && payload?.reading;
+  const freshRealReading = window.OpenAkornSessionHistory.isFreshRealReading(payload) &&
+    document.visibilityState === 'visible';
   if (!freshRealReading || !pitTargetAlertsEnabled || typeof Notification === 'undefined' || Notification.permission !== 'granted') {
     pitTargetAlertTracker.breakContinuity();
     return;
@@ -241,9 +239,8 @@ function notifyChamberDrift(event) {
 
 function updateChamberDriftAlerts(payload) {
   const live = window.OpenAkornChamberDriftAlerts.LIVE_ALERTS_PROTOCOL_VALIDATED &&
-    chamberAlertConfig.enabled && payload?.state === 'live' && payload?.demo !== true &&
-    document.visibilityState === 'visible' && ['tcp', 'ble'].includes(payload?.source) &&
-    Number.isFinite(payload?.age_seconds) && payload.age_seconds <= 5 && payload?.reading;
+    chamberAlertConfig.enabled && window.OpenAkornSessionHistory.isFreshRealReading(payload) &&
+    document.visibilityState === 'visible';
   const sampleAt = Number.isSafeInteger(payload?.sample_sequence) ? Date.now() : NaN;
   const currentC = payload?.reading?.pit?.current_c;
   if (!live || typeof Notification === 'undefined' || Notification.permission !== 'granted') {
@@ -309,7 +306,7 @@ function recordTemperatureSample(payload, now = Date.now()) {
   if (graphSource !== null && source !== graphSource) temperatureSamples = [];
   graphSource = source;
   if (now - lastGraphSampleAt < 5000) return;
-  const reading = payload?.state === 'live' ? payload.reading : null;
+  const reading = window.OpenAkornSessionHistory.isFreshRealReading(payload) ? payload.reading : null;
   const sample = { time: now, values: {} };
   for (const [key, field] of [['pit', 'pit'], ['probe1', 'probe1'], ['probe2', 'probe2']]) {
     const item = reading?.[field];
@@ -481,21 +478,28 @@ function renderStatus(payload) {
   }
   if (generation !== null) lastConnectionGeneration = generation;
   const state = payload?.state || 'unavailable';
-  const live = state === 'live' && payload?.reading;
   const isDemo = payload?.demo === true || payload?.source === 'demo';
+  const hasReportedReading = state === 'live' && Boolean(payload?.reading);
+  const live = window.OpenAkornSessionHistory.isFreshRealReading(payload);
+  const simulationReading = isDemo && hasReportedReading;
+  const showReading = live || simulationReading;
+  const stale = !isDemo && (state === 'stale' || (state === 'live' && !live));
   demoBanner.hidden = !isDemo;
-  stateDot.className = `state-dot${live ? ' live' : state === 'stale' || state === 'unavailable' || state === 'disconnected' ? ' problem' : ''}`;
-  setTextIfChanged(statusText, isDemo ? 'SIMULATION' : live ? 'Live status received' : state === 'stale' ? 'Status is stale' : state === 'disconnected' ? 'Disconnected' : 'Waiting for local gateway');
-  const nativeUnit = live ? payload.reading.native_unit : null;
+  stateDot.className = `state-dot${showReading ? ' live' : stale || state === 'unavailable' || state === 'disconnected' ? ' problem' : ''}`;
+  setTextIfChanged(statusText, isDemo ? 'SIMULATION' : live ? 'Live status received' : stale ? 'Reading is stale or unverified' : state === 'disconnected' ? 'Disconnected' : 'Waiting for local gateway');
+  const nativeUnit = showReading ? payload.reading.native_unit : null;
   const reportedUnit = nativeUnit === 'celsius' ? 'Celsius' : nativeUnit === 'fahrenheit' ? 'Fahrenheit' : 'unknown';
   setTextIfChanged(detailText, isDemo
     ? 'Fixture data only. No grill is connected.'
     : live
       ? `Unverified hardware telemetry · controller reports ${reportedUnit}; dashboard displays ${preferredDisplayUnit === 'fahrenheit' ? 'Fahrenheit' : 'Celsius'} · monitoring only`
-      : 'No fresh reading is shown. Check the local monitor connection.');
-  setTextIfChanged(ageText, live && typeof payload.age_seconds === 'number' ? `${Math.floor(payload.age_seconds)}s ago` : '—');
+      : stale
+        ? 'No fresh reading is shown. The last reading is too old or its freshness is unverified.'
+        : 'No fresh reading is shown. Check the local monitor connection.');
+  setTextIfChanged(ageText, !isDemo && Number.isFinite(payload?.age_seconds) && payload.age_seconds >= 0
+    ? `${Math.floor(payload.age_seconds)}s ago` : '—');
 
-  const reading = live ? payload.reading : null;
+  const reading = showReading ? payload.reading : null;
   setTextIfChanged(document.querySelector('#pitCurrent'), displayTemperature(
     reading?.pit?.current_c, reading?.pit?.current_f, nativeUnit,
   ));
