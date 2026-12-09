@@ -7,9 +7,9 @@
 - Lightweight native Android demo/read-only TCP/BLE preview and localhost installable PWA. Both are simulator-tested; physical grill and target phone/tablet acceptance remain pending.
 
 ## Next gate
-1. Owner verifies the current APK on phone/tablet, including save/load/forget profiles, and records usability/accessibility/performance. Profiles are sequential only; no automatic connection or concurrent grill sessions.
-2. Owner performs the cold-grill acceptance in `docs/bench.md` and `docs/owner-quickstart.md`; verify model, firmware, live readings, probes, stale clearing, offline operation and reconnect. Compare the Android preview on the actual phone/tablet. Any mismatch blocks live use.
-3. Based on physical results, decide whether to improve BLE reconnect or use the existing Python gateway as the single transport owner. Do not add simultaneous direct clients.
+1. Owner verifies the current APK on phone/tablet, including demo, save/load/forget profiles, app switching, notification behavior, process-resume, font sizing and performance. Profiles are sequential only; loading one does not connect, and concurrent grill sessions are unsupported.
+2. Owner performs the cold-grill acceptance in `docs/bench.md` and `docs/owner-quickstart.md`; verify exact model/firmware, live readings, probes, stale clearing, offline behavior, BLE/TCP reconnect and panel agreement. Compare the Android preview on the actual phone/tablet. Any mismatch blocks live use.
+3. Verify the optional MQTT entities in a real local Home Assistant registry if one is available. Keep the monitor as the single controller transport owner; do not add simultaneous direct clients.
 4. Reassess target-write parity only after completed physical acceptance and separate explicit authorization. Keep provisioning, fan override, reset, OTA, cloud emulation and unattended fire automation out of this prototype. Preserve the factory controller.
 
 ## Prototype status
