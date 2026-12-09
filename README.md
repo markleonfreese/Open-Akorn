@@ -20,7 +20,7 @@ Use `--demo-connection-failure` to start with no telemetry, or `--demo-disconnec
 
 ## Android phone and tablet preview
 
-The native Kotlin app supports Android 10/API 29 and newer. It has a shared-fixture demo with a local configuration dialog for temperatures, disconnected probes, alarm state and simulated connection failure, plus explicit read-only TCP and Bluetooth connections. Android can save up to 12 locally named connection profiles; selecting a profile loads its details but never connects automatically, and connecting replaces the current session. Profiles are not backed up and do not store Bluetooth addresses. The app does not embed Python, use a WebView, scan networks, run in the background, or send controller commands. TCP accepts a manually entered private IPv4 address. BLE requires the exact observed `Akorn-*` name and subscribes to status notifications only.
+The native Kotlin app supports Android 10/API 29 and newer. It has a shared-fixture demo with a local configuration dialog for temperatures, disconnected probes, alarm state and simulated connection failure, plus explicit read-only TCP and Bluetooth connections. Android can save up to 12 locally named connection profiles; selecting a profile loads its details but never connects automatically, and connecting replaces the current session. Profiles are not backed up and do not store Bluetooth addresses. The app does not embed Python, use a WebView, scan Wi-Fi networks, or send controller commands. After an owner explicitly connects over TCP or BLE, a connected-device foreground service keeps that read-only session active while the app is backgrounded and shows an ongoing notification. The service is not restarted after process death or device restart; reconnect remains an explicit owner action. TCP accepts a manually entered private IPv4 address. BLE requires the exact observed `Akorn-*` name and subscribes to status notifications only.
 
 Install a JDK 17 or newer and Android SDK Platform 36, and accept the SDK license in the SDK Manager. Build and run the Android unit tests with:
 
@@ -29,7 +29,7 @@ cd android
 ./gradlew testDebugUnitTest assembleDebug
 ```
 
-The debug-signed APK is written to `android/app/build/outputs/apk/debug/app-debug.apk`. It is intended for local testing, not release distribution. The app disconnects from the grill when backgrounded. Its local cook-timer notification is separate from grill monitoring and can be delayed or cancelled by Android; it is not a safety alarm.
+The debug-signed APK is written to `android/app/build/outputs/apk/debug/app-debug.apk`. It is intended for local testing, not release distribution. Background retention relies on Android's foreground-service policy and may still be affected by process termination, force-stop, reboot, notification settings or device-specific battery management. It has not been validated on the Samsung Flip 7 or a physical grill. Its local cook-timer notification is separate from grill monitoring and can be delayed or cancelled by Android; it is not a safety alarm.
 
 The PWA runs on loopback and is available only on the computer running the gateway. Phone/tablet access to a gateway on another device requires a separately approved authenticated HTTPS setup; it is not enabled.
 
