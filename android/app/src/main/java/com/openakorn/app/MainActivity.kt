@@ -57,6 +57,7 @@ class MainActivity : Activity() {
     private val grillProfiles by lazy {
         LocalGrillProfiles(localPreferences)
     }
+    private val lastConnection by lazy { LastConnectionPreferences(localPreferences) }
     private val displayUnits by lazy { DisplayUnitPreferences(localPreferences) }
     private var displayConnectionKey = "display_unit_demo"
     private val cookSessions by lazy {
@@ -254,6 +255,13 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
         bindViews()
+        lastConnection.load()?.let { previous ->
+            lastConnectionTransport = previous.transport
+            when (previous.transport) {
+                GrillProfileTransport.WIFI_TCP -> ipInput.setText(previous.endpoint)
+                GrillProfileTransport.BLUETOOTH -> bleNameInput.setText(previous.endpoint)
+            }
+        }
         probeTargetAlertsEnabled = localPreferences.getBoolean("probe_target_alerts_v1", false)
         pitTargetAlertsEnabled = localPreferences.getBoolean("pit_target_alerts_v1", false)
         probeTargetAlertsButton.setOnClickListener { toggleProbeTargetAlerts() }
@@ -760,6 +768,7 @@ class MainActivity : Activity() {
     private fun startTcp(address: ByteArray) {
         stopTransportOnly()
         lastConnectionTransport = GrillProfileTransport.WIFI_TCP
+        lastConnection.save(GrillProfileTransport.WIFI_TCP, ipInput.text.toString())
         displayConnectionKey = displayPreferenceKey(GrillProfileTransport.WIFI_TCP, ipInput.text.toString().trim())
         temperatureHistory.clear()
         activeSource = "tcp"
@@ -822,7 +831,7 @@ class MainActivity : Activity() {
 
     private fun startBleFromInput() {
         val name = bleNameInput.text.toString().trim()
-        if (!name.startsWith("Akorn-") || name.length <= "Akorn-".length) {
+        if (!LastConnection(GrillProfileTransport.BLUETOOTH, name).isValid()) {
             Toast.makeText(this, "Enter the exact Akorn-* name shown by your controller.", Toast.LENGTH_SHORT).show()
             return
         }
@@ -949,6 +958,7 @@ class MainActivity : Activity() {
         }
         stopTransportOnly()
         lastConnectionTransport = GrillProfileTransport.BLUETOOTH
+        lastConnection.save(GrillProfileTransport.BLUETOOTH, name)
         displayConnectionKey = displayPreferenceKey(GrillProfileTransport.BLUETOOTH, name)
         temperatureHistory.clear()
         activeSource = "ble"
@@ -964,6 +974,7 @@ class MainActivity : Activity() {
     private fun startBle(name: String) {
         stopTransportOnly()
         lastConnectionTransport = GrillProfileTransport.BLUETOOTH
+        lastConnection.save(GrillProfileTransport.BLUETOOTH, name)
         displayConnectionKey = displayPreferenceKey(GrillProfileTransport.BLUETOOTH, name)
         temperatureHistory.clear()
         activeSource = "ble"
