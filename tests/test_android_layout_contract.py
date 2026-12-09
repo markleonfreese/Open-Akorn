@@ -266,6 +266,28 @@ class AndroidLayoutContractTests(unittest.TestCase):
         self.assertIn('probe2Disconnected', model)
         self.assertIn('alarm = alarmActive', model)
 
+    def test_pit_target_alert_is_opt_in_and_uses_only_fresh_real_native_unit_readings(self):
+        layout = self.panels['monitor_dashboard']
+        button = next(
+            node for node in layout.iter('Button')
+            if node.attrib.get(ANDROID + 'id') == '@+id/pitTargetAlertsButton'
+        )
+        self.assertGreaterEqual(int(button.attrib[ANDROID + 'layout_height'].removesuffix('dp')), 48)
+        self.assertIn('pit_target_alert_limit', self.string_names)
+        self.assertIn('pit_target_notification_title', self.string_names)
+
+        activity = (ROOT / 'android/app/src/main/java/com/openakorn/app/MainActivity.kt').read_text()
+        tracker = (ROOT / 'android/app/src/main/java/com/openakorn/app/PitTargetAlertTracker.kt').read_text()
+        notifications = (ROOT / 'android/app/src/main/java/com/openakorn/app/ProbeTargetNotifications.kt').read_text()
+        self.assertIn('getBoolean("pit_target_alerts_v1", false)', activity)
+        self.assertIn('snapshot.state == LinkState.LIVE && !snapshot.demo', activity)
+        self.assertIn('snapshot.source in setOf("tcp", "ble")', activity)
+        self.assertIn('ProbeTargetNotifications.canPost(this)', activity)
+        self.assertIn('"celsius" -> pit.currentC', tracker)
+        self.assertIn('"fahrenheit" -> pit.currentF?.toDouble()', tracker)
+        self.assertIn('temperatureForDisplay(event.targetC, event.targetF, event.nativeUnit, displayUnit)', notifications)
+        self.assertIn('does not change the target', (ROOT / 'android/app/src/main/res/values/strings.xml').read_text().lower())
+
     def test_layout_strings_exist_and_primary_text_colors_meet_contrast_target(self):
         for panel in self.panels.values():
             self.assertLessEqual(referenced_names(panel, 'text', '@string/'), self.string_names)

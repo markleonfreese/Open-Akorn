@@ -18,6 +18,8 @@ const cancelCookTimer = document.querySelector('#cancelCookTimer');
 const enableTimerNotifications = document.querySelector('#enableTimerNotifications');
 const enableProbeTargetAlerts = document.querySelector('#enableProbeTargetAlerts');
 const probeTargetAlertsNote = document.querySelector('#probeTargetAlertsNote');
+const enablePitTargetAlert = document.querySelector('#enablePitTargetAlert');
+const pitTargetAlertNote = document.querySelector('#pitTargetAlertNote');
 const temperatureChart = document.querySelector('#temperatureChart');
 const temperatureGraphNote = document.querySelector('#temperatureGraphNote');
 const sessionList = document.querySelector('#sessionList');
@@ -34,6 +36,8 @@ let cookTimerFinishedAnnounced = false;
 let timerNotificationsEnabled = typeof Notification !== 'undefined' && Notification.permission === 'granted';
 let probeTargetAlertsEnabled = false;
 let probeTargetAlertTracker = window.OpenAkornProbeTargetAlerts.createProbeTargetAlertTracker();
+let pitTargetAlertsEnabled = false;
+let pitTargetAlertTracker = window.OpenAkornProbeTargetAlerts.createPitTargetAlertTracker();
 let temperatureSamples = [];
 let graphSource = null;
 let lastGraphSampleAt = 0;
@@ -53,6 +57,9 @@ try {
   if (['celsius', 'fahrenheit'].includes(localStorage?.getItem(`open-akorn-display-unit-v1:${location.origin}`))) {
     preferredDisplayUnit = localStorage.getItem(`open-akorn-display-unit-v1:${location.origin}`);
   }
+} catch (_error) {}
+try {
+  pitTargetAlertsEnabled = localStorage?.getItem('open-akorn-pit-target-alerts-v1') === 'true';
 } catch (_error) {}
 
 function temperature(value) {
@@ -146,11 +153,9 @@ function renderProbeTargetAlertControl() {
 
 function notifyProbeTargetReached(event) {
   if (!probeTargetAlertsEnabled || typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
-  const reading = latestStatusPayload?.reading;
-  const probe = reading?.[`probe${event.probeNumber}`];
   navigator.serviceWorker.ready
     .then((registration) => registration.showNotification(`Probe ${event.probeNumber} reached target`, {
-      body: `Reported target ${displayTemperatureWithUnit(event.targetC, probe?.target_f, reading?.native_unit)} reached. Check the food with a separate thermometer; this is not a food-safety alert.`,
+      body: `Reported target ${displayTemperatureWithUnit(event.targetC, event.targetF, event.nativeUnit)} reached. Check the food with a separate thermometer; this is not a food-safety alert.`,
       icon: '/icon-192.png',
       tag: `open-akorn-probe-target-${event.probeNumber}`,
     }))
@@ -166,6 +171,42 @@ function updateProbeTargetAlerts(payload) {
     return;
   }
   probeTargetAlertTracker.update(payload.reading).forEach(notifyProbeTargetReached);
+}
+
+function renderPitTargetAlertControl() {
+  if (!enablePitTargetAlert) return;
+  const supported = typeof Notification !== 'undefined' && window.isSecureContext && 'serviceWorker' in navigator;
+  enablePitTargetAlert.hidden = !supported;
+  if (!supported) return;
+  enablePitTargetAlert.disabled = Notification.permission === 'denied';
+  enablePitTargetAlert.textContent = pitTargetAlertsEnabled
+    ? 'Disable grill target alert'
+    : Notification.permission === 'denied' ? 'Notifications blocked in browser settings' : 'Enable grill target alert';
+  pitTargetAlertNote.textContent = pitTargetAlertsEnabled
+    ? 'Enabled on this device. It needs fresh connected readings while this page stays active. This notice does not change the grill target and is not a safety alarm.'
+    : 'Optional local notice when a fresh connected pit reading crosses the controller-reported grill target. The page must stay active and connected. Does not change the target.';
+}
+
+function notifyPitTargetReached(event) {
+  if (!pitTargetAlertsEnabled || typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
+  navigator.serviceWorker.ready
+    .then((registration) => registration.showNotification('Grill target reached', {
+      body: `Reported target ${displayTemperatureWithUnit(event.targetC, event.targetF, event.nativeUnit)} reached. Convenience notice only; not a safety alarm.`,
+      icon: '/icon-192.png',
+      tag: 'open-akorn-pit-target',
+    }))
+    .catch(() => {});
+}
+
+function updatePitTargetAlerts(payload) {
+  const freshRealReading = payload?.state === 'live' && payload?.demo !== true &&
+    document.visibilityState === 'visible' && ['tcp', 'ble'].includes(payload?.source) &&
+    Number.isFinite(payload?.age_seconds) && payload.age_seconds <= 5 && payload?.reading;
+  if (!freshRealReading || !pitTargetAlertsEnabled || typeof Notification === 'undefined' || Notification.permission !== 'granted') {
+    pitTargetAlertTracker.breakContinuity();
+    return;
+  }
+  pitTargetAlertTracker.update(payload.reading).forEach(notifyPitTargetReached);
 }
 
 function notifyChamberDrift(event) {
@@ -453,6 +494,7 @@ async function poll() {
     if (payload.schema_version !== 2) throw new Error('unsupported status schema');
     renderStatus(payload);
     updateProbeTargetAlerts(payload);
+    updatePitTargetAlerts(payload);
     updateChamberDriftAlerts(payload);
     recordTemperatureSample(payload);
     if (cookSessions.record(payload)) renderCookSessions();
@@ -460,6 +502,7 @@ async function poll() {
     const payload = { schema_version: 2, state: 'unavailable', reading: null, demo: false, source: graphSource || 'unknown' };
     renderStatus(payload);
     updateProbeTargetAlerts(payload);
+    updatePitTargetAlerts(payload);
     updateChamberDriftAlerts(payload);
     recordTemperatureSample(payload);
     if (cookSessions.record(payload)) renderCookSessions();
@@ -516,6 +559,22 @@ enableProbeTargetAlerts.addEventListener('click', async () => {
   }
   probeTargetAlertTracker.reset();
   renderProbeTargetAlertControl();
+});
+
+enablePitTargetAlert.addEventListener('click', async () => {
+  if (typeof Notification === 'undefined') return;
+  if (pitTargetAlertsEnabled) {
+    pitTargetAlertsEnabled = false;
+  } else {
+    try {
+      pitTargetAlertsEnabled = await Notification.requestPermission() === 'granted';
+    } catch (_error) {
+      pitTargetAlertsEnabled = false;
+    }
+  }
+  try { localStorage?.setItem('open-akorn-pit-target-alerts-v1', String(pitTargetAlertsEnabled)); } catch (_error) {}
+  pitTargetAlertTracker.reset();
+  renderPitTargetAlertControl();
 });
 
 cancelCookTimer.addEventListener('click', () => {
@@ -599,6 +658,7 @@ document.querySelector('#testChamberAlert').addEventListener('click', async () =
 });
 try { probeTargetAlertsEnabled = sessionStorage?.getItem('open-akorn-probe-target-alerts-v1') === 'true' && typeof Notification !== 'undefined' && Notification.permission === 'granted'; } catch (_error) {}
 renderProbeTargetAlertControl();
+renderPitTargetAlertControl();
 
 window.addEventListener('beforeinstallprompt', (event) => {
   event.preventDefault();

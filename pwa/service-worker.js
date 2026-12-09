@@ -1,4 +1,4 @@
-const CACHE_NAME = 'open-akorn-shell-v16';
+const CACHE_NAME = 'open-akorn-shell-v17';
 const APP_SHELL = [
   '/',
   '/session-history.js',

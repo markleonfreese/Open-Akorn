@@ -51,6 +51,7 @@ class MainActivity : Activity() {
     private val store = TelemetryStore()
     private val sessionGate = TransportSessionGate()
     private val probeTargetAlertTracker = ProbeTargetAlertTracker()
+    private val pitTargetAlertTracker = PitTargetAlertTracker()
     private val chamberDriftAlertTracker = ChamberDriftAlertTracker()
     private val localPreferences by lazy { getSharedPreferences("open_akorn_local", MODE_PRIVATE) }
     private val grillProfiles by lazy {
@@ -90,11 +91,14 @@ class MainActivity : Activity() {
     private var timerNotificationScheduled = false
     private var probeTargetAlertsEnabled = false
     private var requestProbeTargetAlertsAfterPermission = false
+    private var pitTargetAlertsEnabled = false
+    private var requestPitTargetAlertsAfterPermission = false
     private var requestChamberAlertsAfterPermission = false
     private var requestChamberTestAfterPermission = false
     private var chamberAlertsEnabled = false
     private var chamberAlertConfig = ChamberAlertConfig()
     private lateinit var probeTargetAlertsButton: Button
+    private lateinit var pitTargetAlertsButton: Button
     private lateinit var ipInput: EditText
     private lateinit var bleNameInput: EditText
 
@@ -251,7 +255,9 @@ class MainActivity : Activity() {
         setContentView(R.layout.activity_main)
         bindViews()
         probeTargetAlertsEnabled = localPreferences.getBoolean("probe_target_alerts_v1", false)
+        pitTargetAlertsEnabled = localPreferences.getBoolean("pit_target_alerts_v1", false)
         probeTargetAlertsButton.setOnClickListener { toggleProbeTargetAlerts() }
+        pitTargetAlertsButton.setOnClickListener { togglePitTargetAlerts() }
         chamberAlertsEnabled = localPreferences.getBoolean("chamber_alerts_enabled_v1", false) && LIVE_CHAMBER_ALERTS_PROTOCOL_VALIDATED
         chamberAlertConfig = loadChamberAlertConfig()
         findViewById<Button>(R.id.chamberAlertsButton).setOnClickListener { promptChamberAlertConfig() }
@@ -362,6 +368,7 @@ class MainActivity : Activity() {
         nativeUnitText = findViewById(R.id.nativeUnitText)
         cookTimerText = findViewById(R.id.cookTimerText)
         probeTargetAlertsButton = findViewById(R.id.probeTargetAlertsButton)
+        pitTargetAlertsButton = findViewById(R.id.pitTargetAlertsButton)
         temperatureGraph = findViewById(R.id.temperatureGraph)
         ipInput = findViewById(R.id.ipInput)
         bleNameInput = findViewById(R.id.bleNameInput)
@@ -1158,6 +1165,7 @@ class MainActivity : Activity() {
     private fun stopTransportOnly() {
         sessionGate.invalidate()
         probeTargetAlertTracker.reset()
+        pitTargetAlertTracker.reset()
         handler.removeCallbacks(demoTick)
         demoReading = null
         tcpStop.set(true)
@@ -1204,6 +1212,11 @@ class MainActivity : Activity() {
                 requestProbeTargetAlertsAfterPermission = false
                 if (granted) setProbeTargetAlertsEnabled(true)
                 else Toast.makeText(this, R.string.probe_target_notification_permission_denied, Toast.LENGTH_LONG).show()
+            }
+            if (requestPitTargetAlertsAfterPermission) {
+                requestPitTargetAlertsAfterPermission = false
+                if (granted) setPitTargetAlertsEnabled(true)
+                else Toast.makeText(this, R.string.pit_target_notification_permission_denied, Toast.LENGTH_LONG).show()
             }
             if (requestChamberAlertsAfterPermission) {
                 requestChamberAlertsAfterPermission = false
@@ -1253,6 +1266,7 @@ class MainActivity : Activity() {
         findViewById<Button>(R.id.quickReconnectButton).isEnabled =
             lastConnectionTransport != null && snapshot.state !in setOf(LinkState.CONNECTING, LinkState.LIVE)
         renderProbeTargetAlertControl()
+        renderPitTargetAlertControl()
         if (snapshot.state == LinkState.LIVE && !snapshot.demo && snapshot.reading != null) {
             if (probeTargetAlertsEnabled) {
                 probeTargetAlertTracker.update(snapshot.reading).forEach {
@@ -1263,6 +1277,16 @@ class MainActivity : Activity() {
             }
         } else {
             probeTargetAlertTracker.breakContinuity()
+        }
+        if (snapshot.state == LinkState.LIVE && !snapshot.demo && snapshot.reading != null &&
+            snapshot.source in setOf("tcp", "ble") &&
+            pitTargetAlertsEnabled && ProbeTargetNotifications.canPost(this)
+        ) {
+            pitTargetAlertTracker.update(snapshot.reading)?.let {
+                ProbeTargetNotifications.showPitTargetReached(this, it, displayUnit)
+            }
+        } else {
+            pitTargetAlertTracker.breakContinuity()
         }
         if (LIVE_CHAMBER_ALERTS_PROTOCOL_VALIDATED && chamberAlertsEnabled && ChamberDriftNotifications.canPost(this) &&
             snapshot.state == LinkState.LIVE && !snapshot.demo && snapshot.reading != null &&
@@ -1559,6 +1583,26 @@ class MainActivity : Activity() {
         showDetail(getString(R.string.probe_target_notification_permission_denied))
     }
 
+    private fun togglePitTargetAlerts() {
+        if (pitTargetAlertsEnabled) {
+            setPitTargetAlertsEnabled(false)
+            return
+        }
+        if (ProbeTargetNotifications.canPost(this)) {
+            setPitTargetAlertsEnabled(true)
+            return
+        }
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            requestPitTargetAlertsAfterPermission = true
+            showDetail(getString(R.string.pit_target_notification_permission_pending))
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), NOTIFICATION_PERMISSION_REQUEST)
+            return
+        }
+        showDetail(getString(R.string.pit_target_notification_permission_denied))
+    }
+
     private fun loadChamberAlertConfig(): ChamberAlertConfig {
         val saved = ChamberAlertConfig(
             highC = localPreferences.getFloat("chamber_high_c_v1", 300f).toDouble(),
@@ -1720,6 +1764,15 @@ class MainActivity : Activity() {
         )
     }
 
+    private fun setPitTargetAlertsEnabled(enabled: Boolean) {
+        pitTargetAlertsEnabled = enabled
+        localPreferences.edit().putBoolean("pit_target_alerts_v1", enabled).apply()
+        pitTargetAlertTracker.reset()
+        if (!enabled) ProbeTargetNotifications.cancelPitTarget(this)
+        renderPitTargetAlertControl()
+        showDetail(getString(if (enabled) R.string.pit_target_alerts_enabled_detail else R.string.pit_target_alerts_disabled_detail))
+    }
+
     private fun renderProbeTargetAlertControl() {
         if (!::probeTargetAlertsButton.isInitialized) return
         val text = when {
@@ -1728,6 +1781,16 @@ class MainActivity : Activity() {
             else -> R.string.enable_probe_target_alerts
         }
         probeTargetAlertsButton.setText(text)
+    }
+
+    private fun renderPitTargetAlertControl() {
+        if (!::pitTargetAlertsButton.isInitialized) return
+        val text = when {
+            pitTargetAlertsEnabled && ProbeTargetNotifications.canPost(this) -> R.string.pit_target_alert_enabled
+            pitTargetAlertsEnabled -> R.string.pit_target_alert_blocked
+            else -> R.string.enable_pit_target_alert
+        }
+        pitTargetAlertsButton.setText(text)
     }
 
     private fun renderCookTimer() {

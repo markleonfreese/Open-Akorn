@@ -42,7 +42,7 @@ class PwaTests(unittest.TestCase):
         self.assertIn('Graphs, session history and Home Assistant use Celsius', html)
         self.assertIn("localStorage?.getItem(`open-akorn-display-unit-v1:${location.origin}`)", script)
         self.assertIn('window.OpenAkornTemperatureDisplay.format', script)
-        self.assertIn("'open-akorn-shell-v16'", worker)
+        self.assertIn("'open-akorn-shell-v17'", worker)
         self.assertIn('src="/temperature-display.js"', html)
         self.assertIn("localStorage?.getItem('open-akorn-chamber-alerts-v1')", script)
         self.assertIn("const summary = ['pit', 'probe1', 'probe2']", script)
@@ -258,6 +258,29 @@ class PwaTests(unittest.TestCase):
         self.assertIn('probeTargetAlertTracker.breakContinuity()', script)
         self.assertIn("payload?.demo !== true", script)
         self.assertIn('before.current < target && current >= target', tracker)
+        self.assertIn('displayTemperatureWithUnit(event.targetC, event.targetF, event.nativeUnit)', script)
+        self.assertIsNone(re.search(r'fetch\([^)]*(command|setTemp|fan|timer)', script, re.IGNORECASE))
+
+    def test_pit_target_alert_is_opt_in_fresh_real_only_and_uses_native_unit(self):
+        root = Path(__file__).resolve().parents[1]
+        html = (root / 'pwa/index.html').read_text()
+        script = (root / 'pwa/app.js').read_text()
+        tracker = (root / 'pwa/probe-target-alerts.js').read_text()
+        service_worker = (root / 'pwa/service-worker.js').read_text()
+        self.assertIn('id="enablePitTargetAlert"', html)
+        self.assertIn('id="pitTargetAlertNote"', html)
+        self.assertIn('updatePitTargetAlerts(payload)', script)
+        self.assertIn("payload?.state === 'live'", script)
+        self.assertIn("document.visibilityState === 'visible'", script)
+        self.assertIn("['tcp', 'ble'].includes(payload?.source)", script)
+        self.assertIn('payload.age_seconds <= 5', script)
+        self.assertIn("payload?.demo !== true", script)
+        self.assertIn('pitTargetAlertTracker.breakContinuity()', script)
+        self.assertIn("nativeUnit === 'celsius' ? pit?.current_c", tracker)
+        self.assertIn("nativeUnit === 'fahrenheit' ? pit?.current_f", tracker)
+        self.assertIn("localStorage?.setItem('open-akorn-pit-target-alerts-v1'", script)
+        self.assertIn("Notification.permission !== 'granted'", script)
+        self.assertIn("open-akorn-shell-v17", service_worker)
         self.assertIsNone(re.search(r'fetch\([^)]*(command|setTemp|fan|timer)', script, re.IGNORECASE))
 
 

@@ -1,10 +1,15 @@
 package com.openakorn.app
 
-data class ProbeTargetReached(val probeNumber: Int, val targetC: Double)
+data class ProbeTargetReached(
+    val probeNumber: Int,
+    val targetC: Double,
+    val targetF: Int,
+    val nativeUnit: String,
+)
 
 /** Detects a real probe crossing its reported setpoint once per connection. */
 class ProbeTargetAlertTracker {
-    private data class Previous(val currentF: Int, val targetF: Int)
+    private data class Previous(val current: Double, val target: Double, val nativeUnit: String)
 
     private val previous = mutableMapOf<Int, Previous>()
     private val alerted = mutableSetOf<Int>()
@@ -12,24 +17,33 @@ class ProbeTargetAlertTracker {
     fun update(reading: TelemetryReading): List<ProbeTargetReached> {
         val reached = mutableListOf<ProbeTargetReached>()
         listOf(1 to reading.probe1, 2 to reading.probe2).forEach { (number, probe) ->
-            val currentF = probe.currentF
+            val current = when (reading.nativeUnit) {
+                "celsius" -> probe.currentC
+                "fahrenheit" -> probe.currentF?.toDouble()
+                else -> null
+            }
+            val target = when (reading.nativeUnit) {
+                "celsius" -> probe.targetC
+                "fahrenheit" -> probe.targetF?.toDouble()
+                else -> null
+            }
             val targetF = probe.targetF
-            if (currentF == null || targetF == null) {
+            if (current == null || target == null || targetF == null || !current.isFinite() || !target.isFinite()) {
                 previous.remove(number)
                 return@forEach
             }
 
             val before = previous[number]
-            if (number !in alerted && before != null && before.targetF == targetF &&
-                before.currentF < targetF && currentF >= targetF
+            if (number !in alerted && before != null && before.nativeUnit == reading.nativeUnit && before.target == target &&
+                before.current < target && current >= target
             ) {
                 val targetC = probe.targetC
                 if (targetC != null) {
-                    reached += ProbeTargetReached(number, targetC)
+                    reached += ProbeTargetReached(number, targetC, targetF, reading.nativeUnit)
                     alerted += number
                 }
             }
-            previous[number] = Previous(currentF, targetF)
+            previous[number] = Previous(current, target, reading.nativeUnit)
         }
         return reached
     }

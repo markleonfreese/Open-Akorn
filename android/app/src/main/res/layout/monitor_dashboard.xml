@@ -140,6 +140,21 @@
         </LinearLayout>
 
         <Button
+            android:id="@+id/pitTargetAlertsButton"
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:layout_marginTop="8dp"
+            android:text="@string/enable_pit_target_alert" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="3dp"
+            android:text="@string/pit_target_alert_limit"
+            android:textColor="@color/akorn_muted"
+            android:textSize="12sp" />
+
+        <Button
             android:id="@+id/probeTargetAlertsButton"
             android:layout_width="match_parent"
             android:layout_height="48dp"
