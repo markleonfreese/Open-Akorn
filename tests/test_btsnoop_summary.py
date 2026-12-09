@@ -26,6 +26,62 @@ def acl_fragment(flags: int, fragment: bytes, *, handle: int = 1, pb: int) -> tu
 
 
 class BtsnoopSummaryTests(unittest.TestCase):
+    def test_reports_service_and_characteristic_uuids_for_gatt_discovery(self):
+        secret = b"PAIR-CODE-7391"
+        output = summarize(
+            btsnoop(
+                acl_l2cap(1, b"\x11\x06\x01\x00\x05\x00\x00\x18", 0x0004),
+                acl_l2cap(0, b"\x08\x01\x00\x05\x00\x03\x28", 0x0004),
+                acl_l2cap(1, b"\x09\x07\x02\x00\x12\x03\x00\xe0\xfe", 0x0004),
+                acl_l2cap(0, b"\x12\x03\x00" + secret, 0x0004),
+            )
+        )
+
+        self.assertIn("service handles=0x0001-0x0005 uuid=0x1800", output)
+        self.assertIn(
+            "characteristic declaration=0x0002 value_handle=0x0003 properties=0x12 uuid=0xfee0",
+            output,
+        )
+        self.assertIn("Write Request handle=0x0003", output)
+        self.assertNotIn("PAIR-CODE", output)
+        self.assertNotIn("7391", output)
+        self.assertNotIn(secret.hex(), output)
+
+    def test_reports_128_bit_uuid_from_find_information_response(self):
+        raw_uuid = bytes.fromhex("78563412bc9af0de1122334455667788")
+        output = summarize(
+            btsnoop(acl_l2cap(1, b"\x05\x02\x0a\x00" + raw_uuid, 0x0004))
+        )
+
+        self.assertIn(
+            "attribute handle=0x000a uuid=88776655-4433-2211-def0-9abc12345678",
+            output,
+        )
+        self.assertNotIn(raw_uuid.hex(), output)
+
+    def test_opaque_read_by_type_response_is_not_mistaken_for_a_uuid(self):
+        opaque = bytes.fromhex("a1b2c3d4e5")
+        output = summarize(
+            btsnoop(acl_l2cap(1, b"\x09\x07\x02\x00" + opaque, 0x0004))
+        )
+
+        self.assertIn("Read By Type Response", output)
+        self.assertIn("No recognized GATT discovery UUIDs", output)
+        self.assertNotIn("0xb2a1", output)
+        self.assertNotIn(opaque.hex(), output)
+
+    def test_characteristic_response_requires_matching_connection_and_request(self):
+        response = b"\x09\x07\x02\x00\x12\x03\x00\xe0\xfe"
+        output = summarize(
+            btsnoop(
+                acl_l2cap(0, b"\x08\x01\x00\x05\x00\x03\x28", 0x0004),
+                acl_l2cap(1, response, 0x0005),
+            )
+        )
+
+        self.assertIn("No recognized GATT discovery UUIDs", output)
+        self.assertNotIn("uuid=0xfee0", output)
+
     def test_reports_att_operation_metadata_without_value_bytes(self):
         # Synthetic sentinel stands in for any secret-bearing application value.
         secret = b"PAIR-CODE-7391"

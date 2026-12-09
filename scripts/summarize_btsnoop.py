@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from pathlib import Path
 import struct
 import sys
+from uuid import UUID
 
 
 MAGIC = b"btsnoop\x00"
@@ -141,12 +142,72 @@ def _att_event(payload: bytes) -> tuple[str, int | None, int] | None:
     return name, None, max(0, len(payload) - 1)
 
 
+def _uuid_text(value: bytes) -> str | None:
+    """Format only UUID fields identified by the GATT discovery structure."""
+    if len(value) == 2:
+        return f"0x{int.from_bytes(value, 'little'):04x}"
+    if len(value) == 16:
+        return str(UUID(bytes=value[::-1]))
+    return None
+
+
+def _att_discovery(payload: bytes, requested_type: bytes | None = None) -> list[str]:
+    """Extract service/attribute UUID metadata, never opaque characteristic values."""
+    if not payload:
+        return []
+    opcode = payload[0]
+    entries: list[str] = []
+
+    # Find Information Response: each item is a handle and an explicitly
+    # typed 16-bit or 128-bit UUID, so these fields are safe to report.
+    if opcode == 0x05 and len(payload) >= 2:
+        entry_size = {0x01: 4, 0x02: 18}.get(payload[1])
+        if entry_size is None or (len(payload) - 2) % entry_size:
+            return []
+        for offset in range(2, len(payload), entry_size):
+            handle = int.from_bytes(payload[offset:offset + 2], "little")
+            uuid = _uuid_text(payload[offset + 2:offset + entry_size])
+            if uuid is not None:
+                entries.append(f"attribute handle=0x{handle:04x} uuid={uuid}")
+
+    # Read By Group Type Response carries start/end handles plus a service UUID.
+    elif opcode == 0x11 and len(payload) >= 2:
+        entry_size = payload[1]
+        if entry_size not in (6, 20) or (len(payload) - 2) % entry_size:
+            return []
+        for offset in range(2, len(payload), entry_size):
+            start = int.from_bytes(payload[offset:offset + 2], "little")
+            end = int.from_bytes(payload[offset + 2:offset + 4], "little")
+            uuid = _uuid_text(payload[offset + 4:offset + entry_size])
+            if uuid is not None:
+                entries.append(f"service handles=0x{start:04x}-0x{end:04x} uuid={uuid}")
+
+    # Read By Type Response values are opaque in general. Decode their UUID
+    # bytes only when the matching request explicitly queried the standard
+    # Characteristic Declaration type (0x2803).
+    elif opcode == 0x09 and requested_type == b"\x03\x28" and len(payload) >= 2:
+        entry_size = payload[1]
+        if entry_size not in (7, 21) or (len(payload) - 2) % entry_size:
+            return []
+        for offset in range(2, len(payload), entry_size):
+            declaration = int.from_bytes(payload[offset:offset + 2], "little")
+            properties = payload[offset + 2]
+            value_handle = int.from_bytes(payload[offset + 3:offset + 5], "little")
+            uuid = _uuid_text(payload[offset + 5:offset + entry_size])
+            if uuid is not None:
+                entries.append(
+                    f"characteristic declaration=0x{declaration:04x} "
+                    f"value_handle=0x{value_handle:04x} properties=0x{properties:02x} uuid={uuid}"
+                )
+    return entries
+
+
 def _l2cap_fragment(
     packet: bytes,
     direction: str,
     pending: dict[tuple[str, int], tuple[int, bytearray]],
     counts: Counter[str],
-) -> tuple[int, bytes] | None:
+) -> tuple[int, int, bytes] | None:
     """Return a complete L2CAP PDU, reassembling HCI ACL fragments by link."""
     if len(packet) < 5:
         counts["malformed_acl"] += 1
@@ -206,7 +267,7 @@ def _l2cap_fragment(
         return None
 
     cid = int.from_bytes(l2cap[2:4], "little")
-    return cid, l2cap[4:]
+    return handle, cid, l2cap[4:]
 
 
 def summarize(data: bytes) -> str:
@@ -214,11 +275,13 @@ def summarize(data: bytes) -> str:
     datalink, records = _read_records(data)
     counts: Counter[str] = Counter()
     att_events: list[tuple[float, str, int, int | None, int]] = []
+    discovery_events: list[tuple[float, str, str]] = []
     smp_events: list[tuple[float, str, str, int]] = []
     first_time = records[0].timestamp if records else 0
     last_time = first_time
     truncated_records = 0
     pending_l2cap: dict[tuple[str, int], tuple[int, bytearray]] = {}
+    pending_att_requests: dict[tuple[int, str], bytes] = {}
     previous_drops = 0
 
     for record in records:
@@ -228,6 +291,7 @@ def summarize(data: bytes) -> str:
         if record.cumulative_drops > previous_drops or truncated:
             counts["incomplete_l2cap"] += len(pending_l2cap)
             pending_l2cap.clear()
+            pending_att_requests.clear()
         previous_drops = max(previous_drops, record.cumulative_drops)
         packet = record.packet
         if not packet:
@@ -246,13 +310,24 @@ def summarize(data: bytes) -> str:
             l2cap_pdu = _l2cap_fragment(packet, direction, pending_l2cap, counts)
             if l2cap_pdu is None:
                 continue
-            cid, l2cap_payload = l2cap_pdu
+            link_handle, cid, l2cap_payload = l2cap_pdu
             if cid == 0x0004:
                 counts["att_pdu"] += 1
+                requested_type = None
+                if l2cap_payload and l2cap_payload[0] == 0x08 and len(l2cap_payload) in (7, 21):
+                    requested_type = l2cap_payload[5:]
+                    pending_att_requests[(link_handle, direction)] = requested_type
+                elif l2cap_payload and l2cap_payload[0] == 0x09:
+                    request_direction = "controller→host" if direction == "host→controller" else "host→controller"
+                    requested_type = pending_att_requests.pop((link_handle, request_direction), None)
+                relative = (record.timestamp - first_time) / 1_000_000
+                discovery_events.extend(
+                    (relative, direction, event)
+                    for event in _att_discovery(l2cap_payload, requested_type)
+                )
                 event = _att_event(l2cap_payload)
                 if event:
                     name, handle, value_len = event
-                    relative = (record.timestamp - first_time) / 1_000_000
                     att_events.append((relative, direction, l2cap_payload[0], handle, value_len))
                     counts[f"att:{name}"] += 1
                 else:
@@ -294,6 +369,13 @@ def summarize(data: bytes) -> str:
     if not smp_events:
         lines.append("  (No recognized SMP operations in this capture.)")
     lines.extend([
+        "GATT discovery metadata (UUID fields only; opaque values omitted):",
+    ])
+    for relative, direction, event in discovery_events:
+        lines.append(f"  +{relative:.3f}s {direction} {event}")
+    if not discovery_events:
+        lines.append("  (No recognized GATT discovery UUIDs in this capture.)")
+    lines.extend([
         "ATT operations (payload values, device addresses, and wall-clock timestamps omitted):",
     ])
     for relative, direction, opcode, handle, value_len in att_events:
@@ -304,7 +386,7 @@ def summarize(data: bytes) -> str:
     if not att_events:
         lines.append("  (No recognized ATT operations in this capture.)")
     lines.append(
-        "Limit: the summary hides every ATT value and cannot establish protocol meaning, "
+        "Limit: the summary hides opaque ATT values and cannot establish protocol meaning, "
         "controller acceptance, or server dependence."
     )
     return "\n".join(lines) + "\n"
