@@ -117,7 +117,7 @@ Replace the example with the exact name observed. This subscribes to status noti
 
 Use this checklist with the full procedure in [bench.md](bench.md). Keep the grill cold and the factory controller unchanged. Stop at any mismatch; do not add fuel or ignite.
 
-- [ ] On the owner phone/tablet, install the current APK and run **Try demo**; check portrait/landscape, larger text and navigation on the target Android version. Record any crash, overflow or unusable control.
+- [ ] On the owner phone/tablet, install the current APK and run **Try demo**; check portrait/landscape, larger text and navigation on the target Android version. Open the temperature graph and confirm the Celsius axis fits the visible pit/probe readings and targets, disconnected probes stay absent, and narrow screens do not clip it. Record any crash, overflow or unusable control.
 - [ ] Use **Send test notification** and verify OS delivery after granting permission. This tests notification delivery only; live chamber alerts remain gated on validated telemetry.
 - [ ] Save two local grill profiles if available. Set a different dashboard unit for each; switch profiles, close/reopen the app and verify each choice persists. Check that native-unit reporting is labelled separately and that display-unit changes do not alter controller settings.
 - [ ] On the owner phone, connect over BLE, switch to another app for at least five minutes, then return and confirm readings/last-seen continue updating and the ongoing notification is present. Force-stop Open-Akorn, relaunch it on the same boot, and confirm a previously live session attempts to resume automatically. Verify **Disconnect** prevents that resume; after a phone reboot, reconnect manually. Record notification permission and any Samsung battery-management behavior. These checks require the actual phone; emulator/CI cannot replace them.
@@ -139,7 +139,7 @@ Copy the table into a private note and share only sanitised observations. Keep M
 | Check | Observed / pass / fail |
 |---|---|
 | Owner phone/tablet model, Android version and available RAM | |
-| Demo, orientation, larger text and notification test | |
+| Demo, graph scale, orientation, larger text and notification test | |
 | Saved-profile unit persistence across switch/reopen | |
 | Android cold start, memory and reconnect observations | |
 | Exact model and firmware if visible | |
