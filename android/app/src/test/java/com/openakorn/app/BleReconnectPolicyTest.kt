@@ -19,4 +19,28 @@ class BleReconnectPolicyTest {
         assertNull(BleReconnectPolicy.delayMillis(0))
         assertNull(BleReconnectPolicy.delayMillis(6))
     }
+
+    @Test
+    fun staleStatusReconnectRequiresLiveBleGattAndBackgroundService() {
+        assertEquals(
+            true,
+            BleReconnectPolicy.shouldReconnectForStaleStatus("ble", LinkState.STALE, true, true),
+        )
+        assertEquals(
+            false,
+            BleReconnectPolicy.shouldReconnectForStaleStatus("tcp", LinkState.STALE, true, true),
+        )
+        assertEquals(
+            false,
+            BleReconnectPolicy.shouldReconnectForStaleStatus("ble", LinkState.LIVE, true, true),
+        )
+        assertEquals(
+            false,
+            BleReconnectPolicy.shouldReconnectForStaleStatus("ble", LinkState.STALE, false, true),
+        )
+        assertEquals(
+            false,
+            BleReconnectPolicy.shouldReconnectForStaleStatus("ble", LinkState.STALE, true, false),
+        )
+    }
 }

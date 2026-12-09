@@ -12,4 +12,12 @@ object BleReconnectPolicy {
         val multiplier = 1L shl (retryNumber - 1)
         return (INITIAL_DELAY_MILLIS * multiplier).coerceAtMost(MAX_DELAY_MILLIS)
     }
+
+    /** A stale live BLE stream may be silently wedged even when Android still reports GATT connected. */
+    fun shouldReconnectForStaleStatus(
+        source: String,
+        state: LinkState,
+        hasGatt: Boolean,
+        monitoringServiceStarted: Boolean,
+    ): Boolean = source == "ble" && state == LinkState.STALE && hasGatt && monitoringServiceStarted
 }

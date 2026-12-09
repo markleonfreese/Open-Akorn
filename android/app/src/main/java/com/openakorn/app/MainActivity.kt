@@ -142,6 +142,22 @@ class MainActivity : Activity() {
     private val renderTick = object : Runnable {
         override fun run() {
             render()
+            val staleBle = BleReconnectPolicy.shouldReconnectForStaleStatus(
+                source = activeSource,
+                state = store.snapshot(SystemClock.elapsedRealtime()).state,
+                hasGatt = bleGatt != null,
+                monitoringServiceStarted = monitoringServiceStarted,
+            )
+            if (staleBle) {
+                bleGatt?.let {
+                    failGatt(
+                        it,
+                        "Bluetooth status stopped updating.",
+                        retryable = true,
+                        errorCode = "ble-status-stale",
+                    )
+                }
+            }
             handler.postDelayed(this, if (activityInForeground) 1_000L else BACKGROUND_RENDER_INTERVAL_MS)
         }
     }
@@ -1402,10 +1418,16 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun failGatt(gatt: BluetoothGatt, message: String, retryable: Boolean = false) {
+    private fun failGatt(
+        gatt: BluetoothGatt,
+        message: String,
+        retryable: Boolean = false,
+        errorCode: String? = null,
+    ) {
         handler.post {
             if (isCurrentGatt(gatt)) {
                 bleGatt = null
+                if (errorCode != null) store.unavailable(errorCode)
                 store.disconnect("ble", demo = false)
                 closeGatt(gatt)
                 if (retryable) {
