@@ -92,7 +92,7 @@
 ## Pairing trace GATT handle map — 9 Dec 2026 AWST
 
 - Extended `scripts/summarize_btsnoop.py` to report service ranges and UUIDs from Read By Group Type responses, attribute UUIDs from Find Information responses, and characteristic declaration/value-handle/UUID mappings only when the matching Read By Type request explicitly queried UUID `0x2803`. Opaque ATT values remain suppressed; uncorrelated Read By Type responses are not interpreted as UUIDs.
-- All 14 focused btsnoop-summary tests pass locally, including synthetic secret sentinel redaction, 16-bit and 128-bit UUID formatting, characteristic-handle correlation, fragmented payload handling, and rejection of unsupported/malformed capture structures. This is parser-only evidence; no owner capture has arrived, so actual app pairing, firmware behavior, and server dependence remain unverified.
+- All 15 focused btsnoop-summary tests pass locally, including synthetic secret sentinel redaction, 16-bit and 128-bit UUID formatting, characteristic-handle correlation, fragmented payload handling, and rejection of unsupported/malformed capture structures. The latest direct source audit also confirmed that the formatter emits operation metadata only and suppresses ATT/SMP payload values and device addresses. This is parser-only evidence; no owner capture has arrived, so actual app pairing, firmware behavior, and server dependence remain unverified.
 - The [pairing capture guide](legacy-app-pairing-capture.md) now describes the UUID-aware, payload-redacting summary. No broker, SDK, or device tooling was installed for this change.
 
 ## Existing OEM-app diagnostics and pairing gap — 9 Dec 2026 AWST
