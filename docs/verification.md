@@ -3,7 +3,7 @@
 ## Auto-scaled temperature graphs — 9 Dec 2026 AWST
 
 - Fixed the fixed 0–400°C vertical axis in both clients, which compressed common meat-probe readings. Graphs now fit the visible current/target temperature range with padding, a 40°C minimum span, and 0–400°C bounds; empty graphs use 0–100°C. PWA and Android use matching scale rules and label the axis in Celsius. Session gaps and existing current/target series remain unchanged.
-- Added JS and Kotlin unit coverage for normal pit/probe ranges, near-zero values, the 400°C bound, invalid readings and empty history. Local Python 124/124 and Node 35/35 pass; Python compilation, JavaScript syntax and `git diff --check` pass. Local Android compilation is unavailable because this Mac has no Java runtime; exact-head CI is pending. This is synthetic graph evidence, not owner-screen or grill acceptance.
+- Added JS and Kotlin unit coverage for normal pit/probe ranges, near-zero values, the 400°C bound, invalid readings and empty history. Local Python 124/124 and Node 35/35 pass; Python compilation, JavaScript syntax and `git diff --check` pass. Exact-head CI [48258720476](https://github.com/markleonfreese/Open-Akorn/actions/runs/48258720476) passed Python 3.11/3.13, Android unit tests, lint and debug APK packaging. Local Android compilation is unavailable because this Mac has no Java runtime. This is synthetic graph evidence, not owner-screen or grill acceptance.
 
 ## Atomic PWA profile/status snapshots — 9 Dec 2026 AWST
 
