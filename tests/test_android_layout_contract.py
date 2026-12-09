@@ -122,6 +122,13 @@ class AndroidLayoutContractTests(unittest.TestCase):
         )
         self.assertEqual(reconnect.attrib[ANDROID + 'text'], '@string/reconnect_selected_grill')
         self.assertEqual(reconnect.attrib[ANDROID + 'layout_height'], '48dp')
+        dashboard_nodes = list(dashboard.iter())
+        quick_reconnect_position = dashboard_nodes.index(reconnect)
+        pit_card_position = next(
+            index for index, node in enumerate(dashboard_nodes)
+            if node.attrib.get(ANDROID + 'id') == '@+id/pitCurrent'
+        )
+        self.assertLess(quick_reconnect_position, pit_card_position)
         activity = (ROOT / 'android/app/src/main/java/com/openakorn/app/MainActivity.kt').read_text()
         self.assertIn('quickReconnectButton).setOnClickListener', activity)
 
