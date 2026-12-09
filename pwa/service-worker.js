@@ -1,4 +1,4 @@
-const CACHE_NAME = 'open-akorn-shell-v19';
+const CACHE_NAME = 'open-akorn-shell-v20';
 const APP_SHELL = [
   '/',
   '/grill-profiles.js',

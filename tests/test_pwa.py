@@ -44,7 +44,8 @@ class PwaTests(unittest.TestCase):
         self.assertIn('Graphs, session history and Home Assistant use Celsius', html)
         self.assertIn("localStorage?.getItem(`open-akorn-display-unit-v1:${location.origin}`)", script)
         self.assertIn('window.OpenAkornTemperatureDisplay.format', script)
-        self.assertIn("'open-akorn-shell-v19'", worker)
+        self.assertIn('maxlength="70"', html)
+        self.assertIn("'open-akorn-shell-v20'", worker)
         self.assertIn('src="/temperature-display.js"', html)
         self.assertIn("localStorage?.getItem('open-akorn-chamber-alerts-v1')", script)
         self.assertIn("const summary = ['pit', 'probe1', 'probe2']", script)
@@ -151,6 +152,64 @@ class PwaTests(unittest.TestCase):
             httpd.shutdown()
             httpd.server_close()
             worker.join(3)
+
+    def test_ble_scan_api_is_same_origin_bounded_and_returns_names_without_connecting(self):
+        class FakeManager:
+            def current_snapshot(self):
+                return 'ble', 0, self.state.get()
+
+            def __init__(self, state):
+                self.state = state
+
+            def switch(self, *_args):
+                raise AssertionError('discovery must not connect or switch profiles')
+
+        scan_calls = []
+
+        async def discover():
+            scan_calls.append(True)
+            return ['Akorn-ABC']
+
+        httpd = server(self.snapshot, False, 0, source='ble', transport_manager=FakeManager(self.snapshot), ble_discover=discover)
+        worker = threading.Thread(target=httpd.serve_forever, daemon=True)
+        worker.start()
+        base = f'http://127.0.0.1:{httpd.server_port}'
+        try:
+            denied = Request(
+                base + '/api/ble/scan', data=b'{}',
+                headers={'Origin': 'http://attacker.invalid', 'Content-Type': 'application/json'}, method='POST',
+            )
+            with self.assertRaises(HTTPError) as error:
+                urlopen(denied, timeout=3)
+            self.assertEqual(error.exception.code, 403)
+            error.exception.read()
+            error.exception.close()
+            self.assertEqual(scan_calls, [])
+
+            allowed = Request(
+                base + '/api/ble/scan', data=b'{}',
+                headers={'Origin': base, 'Content-Type': 'application/json', 'Sec-Fetch-Site': 'same-origin'}, method='POST',
+            )
+            with urlopen(allowed, timeout=3) as response:
+                payload = json.load(response)
+                self.assertEqual(response.headers['Cache-Control'], 'no-store')
+            self.assertEqual(payload, {'devices': ['Akorn-ABC'], 'scan_seconds': 5, 'connected': False})
+            self.assertEqual(scan_calls, [True])
+        finally:
+            httpd.shutdown()
+            httpd.server_close()
+            worker.join(3)
+
+    def test_ble_scanner_ui_only_fills_name_and_never_auto_connects(self):
+        root = Path(__file__).resolve().parents[1]
+        html = (root / 'pwa' / 'index.html').read_text()
+        script = (root / 'pwa' / 'app.js').read_text()
+        self.assertIn('id="bleScanner"', html)
+        self.assertIn('id="scanBleGrills"', html)
+        self.assertIn("fetch('/api/ble/scan'", script)
+        self.assertIn('grillProfileEndpoint.value = name', script)
+        self.assertIn('Save or connect explicitly when ready', script)
+        self.assertNotIn("connectGrillProfile.click()", script)
 
     def test_profile_switch_api_rejects_malformed_body_and_mqtt_or_demo_gateway_has_no_switcher(self):
         class FakeManager:
@@ -424,7 +483,7 @@ class PwaTests(unittest.TestCase):
         self.assertIn("nativeUnit === 'fahrenheit' ? pit?.current_f", tracker)
         self.assertIn("localStorage?.setItem('open-akorn-pit-target-alerts-v1'", script)
         self.assertIn("Notification.permission !== 'granted'", script)
-        self.assertIn("open-akorn-shell-v19", service_worker)
+        self.assertIn("open-akorn-shell-v20", service_worker)
         self.assertIsNone(re.search(r'fetch\([^)]*(command|setTemp|fan|timer)', script, re.IGNORECASE))
 
 

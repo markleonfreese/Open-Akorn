@@ -32,6 +32,10 @@ const savedGrillProfile = document.querySelector('#savedGrillProfile');
 const grillProfileName = document.querySelector('#grillProfileName');
 const grillProfileTransport = document.querySelector('#grillProfileTransport');
 const grillProfileEndpoint = document.querySelector('#grillProfileEndpoint');
+const bleScanner = document.querySelector('#bleScanner');
+const scanBleGrills = document.querySelector('#scanBleGrills');
+const bleScanStatus = document.querySelector('#bleScanStatus');
+const bleScanResults = document.querySelector('#bleScanResults');
 const saveGrillProfile = document.querySelector('#saveGrillProfile');
 const connectGrillProfile = document.querySelector('#connectGrillProfile');
 const forgetGrillProfile = document.querySelector('#forgetGrillProfile');
@@ -536,6 +540,11 @@ function renderSavedGrillProfiles() {
   saveGrillProfile.disabled = profiles.length >= grillProfileStore.maxProfiles;
 }
 
+function updateBleScannerVisibility() {
+  bleScanner.hidden = grillProfileTransport.value !== 'ble';
+  if (bleScanner.hidden) bleScanResults.replaceChildren();
+}
+
 function selectedGrillProfile() {
   return grillProfileStore.list().find((profile) => profile.id === savedGrillProfile.value) || null;
 }
@@ -551,7 +560,50 @@ savedGrillProfile.addEventListener('change', () => {
 
 grillProfileTransport.addEventListener('change', () => {
   grillProfileEndpoint.placeholder = grillProfileTransport.value === 'tcp' ? '192.168.1.50' : 'Akorn-EXACT-NAME';
+  updateBleScannerVisibility();
 });
+
+scanBleGrills.addEventListener('click', async () => {
+  if (grillProfileTransport.value !== 'ble' || latestStatusPayload?.profile_switching_available !== true) return;
+  scanBleGrills.disabled = true;
+  bleScanResults.replaceChildren();
+  bleScanStatus.textContent = 'Scanning for five seconds. No device connection or pairing is started.';
+  try {
+    const response = await fetch('/api/ble/scan', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: '{}',
+      cache: 'no-store',
+    });
+    if (response.status === 501) throw new Error('BLE discovery needs the optional Bleak package on this computer.');
+    if (!response.ok) throw new Error('Bluetooth scan failed. Check the adapter, permissions, and nearby app connections.');
+    const payload = await response.json();
+    const devices = Array.isArray(payload?.devices)
+      ? payload.devices.filter((name) => typeof name === 'string' && /^Akorn-[A-Za-z0-9._-]{1,64}$/.test(name))
+      : [];
+    if (devices.length === 0) {
+      bleScanStatus.textContent = 'No nearby Akorn-* names found. Check that the controller is on and Bluetooth is available.';
+      return;
+    }
+    bleScanStatus.textContent = `Found ${devices.length} nearby grill${devices.length === 1 ? '' : 's'}. Select one to fill the name; it will not connect.`;
+    for (const name of devices) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = `Use ${name}`;
+      button.addEventListener('click', () => {
+        grillProfileEndpoint.value = name;
+        bleScanStatus.textContent = `${name} filled in only. Save or connect explicitly when ready.`;
+      });
+      bleScanResults.append(button);
+    }
+  } catch (error) {
+    bleScanStatus.textContent = error instanceof Error ? error.message : 'Bluetooth scan failed.';
+  } finally {
+    scanBleGrills.disabled = false;
+  }
+});
+
+updateBleScannerVisibility();
 
 saveGrillProfile.addEventListener('click', () => {
   try {

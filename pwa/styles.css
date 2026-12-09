@@ -68,6 +68,11 @@ h2 { margin: 0; font-size: 19px; letter-spacing: -.02em; }
 .profile-actions button { min-height: 48px; border: 0; border-radius: 10px; padding: 8px 12px; background: var(--green); color: white; font: inherit; font-weight: 700; }
 .profile-actions .secondary-button { border: 1px solid var(--line); background: transparent; color: var(--ink); }
 .profile-actions button:disabled { opacity: .6; }
+.ble-scanner { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--line); border-radius: 10px; }
+.ble-scanner[hidden] { display: none; }
+.ble-scanner button { min-height: 44px; border: 1px solid var(--line); border-radius: 9px; padding: 8px 12px; background: transparent; color: var(--ink); font: inherit; font-weight: 700; }
+.ble-scanner button:disabled { opacity: .6; }
+.ble-scan-results { display: grid; gap: 6px; }
 .grill-profiles [role="status"] { min-height: 1.4em; }
 .state-dot { width: 11px; height: 11px; flex: 0 0 auto; border-radius: 50%; background: #8b9189; box-shadow: 0 0 0 4px #eef0eb; }
 .state-dot.live { background: var(--green); box-shadow: 0 0 0 4px var(--green-soft); }

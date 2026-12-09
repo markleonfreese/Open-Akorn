@@ -22,6 +22,8 @@ FRAME = bytes.fromhex('006900e110000045006003e81000100010321100')
 BLE_STATUS_SERVICE_UUID = '0000aaaa-0000-1000-8000-00805f9b34fb'
 BLE_STATUS_UUID = '0000bbb1-0000-1000-8000-00805f9b34fb'
 BLE_STATUS_HEADER = bytes.fromhex('00191400')
+BLE_PROFILE_NAME_RE = re.compile(r'Akorn-[A-Za-z0-9._-]{1,64}')
+BLE_PROFILE_SCAN_SECONDS = 5
 
 
 def demo_reading(*, pit_c=None, pit_target_c=None, probe1_c=None,
@@ -437,9 +439,31 @@ def validate_profile_target(transport, endpoint):
                    ('10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16')):
             raise ValueError('use an explicit private LAN address')
         return transport, str(address)
-    if transport == 'ble' and re.fullmatch(r'Akorn-[A-Za-z0-9._-]{1,64}', endpoint):
+    if transport == 'ble' and BLE_PROFILE_NAME_RE.fullmatch(endpoint):
         return transport, endpoint
     raise ValueError('choose a private Wi-Fi IP or exact Akorn-* Bluetooth name')
+
+
+async def discover_ble_profile_names(bleak_api=None):
+    """Find nearby AKORN advertisements without retaining or returning addresses."""
+    if bleak_api is None:
+        try:
+            import bleak as bleak_api
+        except ImportError as exc:
+            raise RuntimeError('BLE discovery requires the optional bleak package') from exc
+    try:
+        advertisements = await bleak_api.BleakScanner.discover(
+            timeout=BLE_PROFILE_SCAN_SECONDS,
+            return_adv=True,
+        )
+    except Exception as exc:
+        raise OSError('Bluetooth scan failed; check the adapter, permissions, and nearby app connections') from exc
+    names = set()
+    for device, advertisement in advertisements.values():
+        name = getattr(advertisement, 'local_name', None) or getattr(device, 'name', None)
+        if isinstance(name, str) and BLE_PROFILE_NAME_RE.fullmatch(name):
+            names.add(name)
+    return sorted(names)[:12]
 
 
 class ReadOnlyTransportManager:
@@ -544,7 +568,9 @@ def api_status(state, demo, source=None, connection_generation=0,
     }
 
 
-def server(state, demo, port, source=None, transport_manager=None):
+def server(state, demo, port, source=None, transport_manager=None, ble_discover=None):
+    ble_scan_lock = threading.Lock()
+
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self):
             path = urlsplit(self.path).path
@@ -581,7 +607,8 @@ def server(state, demo, port, source=None, transport_manager=None):
             self.wfile.write(body)
 
         def do_POST(self):
-            if urlsplit(self.path).path != '/api/profile' or transport_manager is None:
+            path = urlsplit(self.path).path
+            if path not in ('/api/profile', '/api/ble/scan') or transport_manager is None:
                 self.send_error(405, 'Read-only monitor')
                 return
             expected_host = f'127.0.0.1:{self.server.server_port}'
@@ -599,6 +626,37 @@ def server(state, demo, port, source=None, transport_manager=None):
                 if not 0 < length <= 1024:
                     raise ValueError('invalid request size')
                 payload = json.loads(self.rfile.read(length))
+                if path == '/api/ble/scan':
+                    if payload != {}:
+                        raise ValueError('empty JSON object required')
+                    if not ble_scan_lock.acquire(blocking=False):
+                        self.send_error(429, 'Bluetooth scan already in progress')
+                        return
+                    try:
+                        devices = asyncio.run(
+                            ble_discover() if ble_discover is not None else discover_ble_profile_names(),
+                        )
+                    except RuntimeError:
+                        self.send_error(501, 'Install optional Bleak to scan for Bluetooth grills')
+                        return
+                    except OSError:
+                        self.send_error(503, 'Bluetooth scan failed; check the adapter and permissions')
+                        return
+                    finally:
+                        ble_scan_lock.release()
+                    body = json.dumps({
+                        'devices': devices,
+                        'scan_seconds': BLE_PROFILE_SCAN_SECONDS,
+                        'connected': False,
+                    }).encode()
+                    self.send_response(200)
+                    self.send_header('Content-Type', 'application/json')
+                    self.send_header('Cache-Control', 'no-store')
+                    self.send_header('X-Content-Type-Options', 'nosniff')
+                    self.send_header('Content-Length', str(len(body)))
+                    self.end_headers()
+                    self.wfile.write(body)
+                    return
                 if not isinstance(payload, dict) or set(payload) != {'transport', 'endpoint'}:
                     raise ValueError('transport and endpoint are required')
                 transport, endpoint = validate_profile_target(payload['transport'], payload['endpoint'])

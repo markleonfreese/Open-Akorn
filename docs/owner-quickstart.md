@@ -90,6 +90,8 @@ Replace the example IP with the actual private address. Open the same browser UR
 
 For a live gateway without MQTT, the PWA shows **Saved grills** after it receives status from the gateway. Profiles (up to 12) are kept only in this browser's local storage; they contain a label and either a private IPv4 address or exact `Akorn-*` advertised name. Saving or selecting only fills the form. Tap **Connect to selected grill** to switch the single read-only gateway session; the old transport stops and its readings clear before the new selection starts. This is same-origin localhost only and does not add an inbound network listener. It is hidden in demo and MQTT modes. Forgetting a profile removes the browser bookmark but does not disconnect an already-active gateway target. Do not use the PWA switcher while an MQTT device entity is attached; restart the gateway with the intended target instead.
 
+When BLE is selected, **Find nearby Bluetooth grills** performs a five-second scan through the local gateway and returns matching `Akorn-*` advertised names only. It does not connect, pair, save a profile or retain device addresses. Selecting a result only fills the endpoint field; saving or connecting remains a separate explicit action. Install the optional `bleak` package in the gateway's Python environment first (`python3 -m pip install bleak`; on Windows use `py -3 -m pip install bleak`). Discovery requires a live gateway with profile switching enabled and a working Bluetooth adapter.
+
 ## 4. Bluetooth fallback
 
 If Wi-Fi is unavailable, use Bluetooth on the laptop. Install the optional dependency into a virtual environment:

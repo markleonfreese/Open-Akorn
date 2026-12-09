@@ -49,7 +49,12 @@
           <option value="ble">Bluetooth · advertised name</option>
         </select>
         <label for="grillProfileEndpoint">Private IP or Akorn name</label>
-        <input id="grillProfileEndpoint" type="text" maxlength="64" autocomplete="off" spellcheck="false" placeholder="192.168.1.50">
+        <input id="grillProfileEndpoint" type="text" maxlength="70" autocomplete="off" spellcheck="false" placeholder="192.168.1.50">
+      </div>
+      <div id="bleScanner" class="ble-scanner" hidden>
+        <button id="scanBleGrills" class="secondary-button" type="button">Find nearby Bluetooth grills</button>
+        <p id="bleScanStatus" role="status" aria-live="polite">Scans for nearby Akorn-* names only. Finding a grill does not connect.</p>
+        <div id="bleScanResults" class="ble-scan-results" role="group" aria-label="Nearby AKORN Bluetooth grills"></div>
       </div>
       <div class="profile-actions">
         <button id="saveGrillProfile" type="button">Save profile</button>

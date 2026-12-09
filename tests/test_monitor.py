@@ -12,13 +12,50 @@ from monitor import (BLE_STATUS_HEADER, BLE_STATUS_SERVICE_UUID, BLE_STATUS_UUID
                      BleStatusFrameAssembler, FRAME, ReadOnlyTransportManager, Snapshot,
                      decode, decode_ble_status_notification, demo_reading, read_frames,
                      read_socket_frames, receive, receive_ble, receive_ble_worker,
-                     validate_profile_target)
+                     discover_ble_profile_names, validate_profile_target)
 
 # Community-documented core example plus synthetic AKORN fan extension.
 FRAME = bytes.fromhex('006900e110000045006003e81000100010321100')
 BLE_SERVICE_UUID = '0000aaaa-0000-1000-8000-00805f9b34fb'
 
 class MonitorTests(unittest.TestCase):
+    def test_ble_discovery_returns_only_deduplicated_matching_names(self):
+        class FakeScanner:
+            @staticmethod
+            async def discover(**kwargs):
+                self.assertEqual(kwargs, {'timeout': 5, 'return_adv': True})
+                return {
+                    'AA:BB:CC:DD:EE:01': (SimpleNamespace(name='Akorn-ABC'), SimpleNamespace(local_name=None)),
+                    'AA:BB:CC:DD:EE:02': (SimpleNamespace(name='Akorn-ABC'), SimpleNamespace(local_name=None)),
+                    'AA:BB:CC:DD:EE:03': (SimpleNamespace(name='BLEWIFI APP'), SimpleNamespace(local_name='BLEWIFI APP')),
+                    'AA:BB:CC:DD:EE:04': (SimpleNamespace(name='Akorn-'), SimpleNamespace(local_name=None)),
+                    'AA:BB:CC:DD:EE:05': (SimpleNamespace(name='ignored'), SimpleNamespace(local_name='Akorn-XYZ_1')),
+                }
+
+        result = asyncio.run(discover_ble_profile_names(SimpleNamespace(BleakScanner=FakeScanner)))
+        self.assertEqual(result, ['Akorn-ABC', 'Akorn-XYZ_1'])
+        self.assertNotIn('AA:BB:CC:DD:EE:01', repr(result))
+
+    def test_ble_discovery_limits_results_and_sanitizes_adapter_errors(self):
+        class FakeScanner:
+            @staticmethod
+            async def discover(**_kwargs):
+                raise RuntimeError('private adapter details')
+
+        with self.assertRaisesRegex(OSError, 'Bluetooth scan failed') as error:
+            asyncio.run(discover_ble_profile_names(SimpleNamespace(BleakScanner=FakeScanner)))
+        self.assertNotIn('private adapter details', str(error.exception))
+
+        class ManyScanner:
+            @staticmethod
+            async def discover(**_kwargs):
+                return {
+                    str(index): (SimpleNamespace(name=f'Akorn-{index:02}'), SimpleNamespace(local_name=None))
+                    for index in range(15)
+                }
+
+        self.assertEqual(len(asyncio.run(discover_ble_profile_names(SimpleNamespace(BleakScanner=ManyScanner)))), 12)
+
     def test_profile_target_validation_only_accepts_private_tcp_or_exact_akorn_ble(self):
         self.assertEqual(validate_profile_target('tcp', '192.168.1.50'), ('tcp', '192.168.1.50'))
         self.assertEqual(validate_profile_target('ble', 'Akorn-ABC_123'), ('ble', 'Akorn-ABC_123'))
