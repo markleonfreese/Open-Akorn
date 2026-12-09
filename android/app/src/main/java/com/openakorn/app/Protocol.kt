@@ -83,7 +83,7 @@ object AkornProtocol {
                 else -> null
             }
             // The legacy APK renders these packed status digits as labels.
-            // Preserve the reported code only; its meaning is not established.
+            // Preserve the code; dashboard clients add manual-attributed context.
             controllerErrorCode = when ((status / 10) % 10) {
                 1 -> "ErH"
                 2 -> "ErP"

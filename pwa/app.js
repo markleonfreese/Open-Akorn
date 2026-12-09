@@ -523,9 +523,14 @@ function renderStatus(payload) {
   const alarm = document.querySelector('#alarmStatus');
   setTextIfChanged(alarm, reading?.alarm === true ? 'Active' : reading?.alarm === false ? 'Inactive' : 'Unknown');
   alarm.classList.toggle('alarm', Boolean(reading?.alarm));
-  setTextIfChanged(document.querySelector('#controllerMessageStatus'), reading?.controller_error_code
-    ? `${reading.controller_error_code} reported · meaning unverified`
+  const controllerCode = reading?.controller_error_code;
+  setTextIfChanged(document.querySelector('#controllerMessageStatus'), controllerCode
+    ? `${controllerCode} reported`
     : 'Not reported');
+  const controllerMessageHelp = document.querySelector('#controllerMessageHelp');
+  const guidance = window.OpenAkornControllerMessageHelp.guidanceFor(controllerCode);
+  controllerMessageHelp.hidden = !guidance;
+  setTextIfChanged(controllerMessageHelp, guidance || '');
 }
 
 function renderSavedGrillProfiles() {

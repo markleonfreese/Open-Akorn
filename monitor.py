@@ -92,8 +92,8 @@ def decode(frame, size):
             raise ValueError('unknown native temperature unit')
         state_flag = status // 1000
         controller_state = {0: 'off', 1: 'on'}.get(state_flag)
-        # The legacy APK renders these packed status digits as labels. Their
-        # hardware meaning is unknown, so expose only the reported code.
+        # The legacy APK renders these packed status digits as labels. Keep the
+        # normalized field as the reported code; clients add manual context.
         controller_error_code = {1: 'ErH', 2: 'ErP', 3: 'ErF'}.get((status // 10) % 10)
         timer_value = struct.unpack_from('>H', frame, 4)[0]
         timer_raw = f'{timer_value:04x}'
@@ -528,6 +528,7 @@ PWA_ASSETS = {
     '/app.js': ('app.js', 'text/javascript; charset=utf-8'),
     '/grill-profiles.js': ('grill-profiles.js', 'text/javascript; charset=utf-8'),
     '/temperature-display.js': ('temperature-display.js', 'text/javascript; charset=utf-8'),
+    '/controller-message-help.js': ('controller-message-help.js', 'text/javascript; charset=utf-8'),
     '/session-history.js': ('session-history.js', 'text/javascript; charset=utf-8'),
     '/probe-target-alerts.js': ('probe-target-alerts.js', 'text/javascript; charset=utf-8'),
     '/chamber-drift-alerts.js': ('chamber-drift-alerts.js', 'text/javascript; charset=utf-8'),

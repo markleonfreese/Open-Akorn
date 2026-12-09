@@ -107,6 +107,7 @@ h2 { margin: 0; font-size: 19px; letter-spacing: -.02em; }
 .reported-status { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: 12px; padding: 14px 17px; }
 .reported-status > div { display: grid; gap: 5px; }
 .reported-status > div:nth-child(even) { border-left: 1px solid var(--line); padding-left: 17px; }
+.reported-status .status-help { grid-column: 1 / -1; margin: 2px 0 0; padding-top: 10px; border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; line-height: 1.45; }
 .status-label { color: var(--muted); font-size: 12px; }
 .reported-status strong { font-size: 15px; }
 .reported-status strong.alarm { color: var(--red); }

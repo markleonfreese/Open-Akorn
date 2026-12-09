@@ -1,5 +1,11 @@
 # Verification — 28 Nov 2026 AWST
 
+## Manual-attributed controller-code guidance — 9 Dec 2026 AWST
+
+- Android and PWA now show the official Auto-Kamado manual's possible causes/checks when the APK-derived status parser reports `ErH`, `ErP` or `ErF`. The text explicitly says a code alone does not diagnose the cause; unrecognized codes remain generic. Alarm stays unknown and controller writes remain disabled. Applicability to the owner's exact firmware is not verified.
+- Local verification: Python suite passed 131 tests; Node suite passed 15 tests; Python compileall, PWA JavaScript syntax and `git diff --check` passed. The PWA was rendered against the synthetic demo at a 320×740 mobile viewport with zero horizontal overflow; the new guidance helper loaded and returned guidance for `ErH`, while unknown `ErU` returned no guessed text. The first browser pass exposed a missing allowlist route (404); `monitor.py` and its asset-serving test were updated, then the reloaded page loaded the helper successfully with no console errors.
+- Android Gradle unit tests could not run locally because no Android SDK is configured (`ANDROID_HOME`/`sdk.dir` missing). Android Kotlin/resource verification remains an exact-head CI requirement. No controller code was observed physically and this is not a diagnosis or safety instruction.
+
 ## Persistent rejected-frame diagnosis — 9 Dec 2026 AWST
 
 - Android and the Python gateway now retain the last sanitized rejected-frame code separately from the current transport error. A later good reading clears `last_error_code` while preserving `last_rejected_frame_code`; starting a new PWA profile resets its counter and code. Android and PWA share the field in the copied diagnostics, so a report with rejected frames no longer loses the rejection reason after recovery.

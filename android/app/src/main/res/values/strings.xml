@@ -46,7 +46,11 @@
     <string name="alarm_active">Active</string>
     <string name="alarm_not_reported_active">Not reported active</string>
     <string name="controller_message_not_reported">Controller message: Not reported</string>
-    <string name="controller_message_reported">Controller message: %1$s reported; meaning unverified</string>
+    <string name="controller_message_reported">Controller message: %1$s reported</string>
+    <string name="controller_message_generic_help">Check the controller display and the official Auto-Kamado manual; this code is not explained here.</string>
+    <string name="controller_message_erh_help">Auto-Kamado manual: possible causes include a dirty main heat sensor or temperature above 750°F. The code alone does not identify the cause; check the panel and follow the manual’s overheat instructions if needed.</string>
+    <string name="controller_message_erp_help">Auto-Kamado manual: check the main heat-sensor connection and pins, clean the sensor, and seek service if the code persists.</string>
+    <string name="controller_message_erf_help">Auto-Kamado manual: check the fan connection and wiring for damage; seek service if the code persists.</string>
     <string name="native_unit_status">Controller reports %1$s · dashboard displays %2$s</string>
     <string name="native_unit_unknown">Controller unit is not reported</string>
     <string name="celsius">Celsius</string>
@@ -176,9 +180,9 @@
     </string-array>
     <string-array name="demo_controller_message_options">
         <item>Not reported</item>
-        <item>ErH (meaning unverified)</item>
-        <item>ErP (meaning unverified)</item>
-        <item>ErF (meaning unverified)</item>
+        <item>ErH</item>
+        <item>ErP</item>
+        <item>ErF</item>
     </string-array>
     <string-array name="demo_controller_state_options">
         <item>Not reported</item>

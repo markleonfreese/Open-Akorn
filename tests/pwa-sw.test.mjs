@@ -30,7 +30,7 @@ test('install cache contains the profile-aware static shell, never telemetry', a
   let installPromise;
   listeners.install({ waitUntil: (promise) => { installPromise = promise; } });
   await installPromise;
-  assert.deepEqual(cacheCalls.opened, ['open-akorn-shell-v21']);
+  assert.deepEqual(cacheCalls.opened, ['open-akorn-shell-v22']);
   assert.ok(cacheCalls.added.includes('/'));
   assert.ok(cacheCalls.added.includes('/grill-profiles.js'));
   assert.ok(cacheCalls.added.includes('/session-history.js'));
@@ -38,6 +38,7 @@ test('install cache contains the profile-aware static shell, never telemetry', a
   assert.ok(cacheCalls.added.includes('/chamber-drift-alerts.js'));
   assert.ok(cacheCalls.added.includes('/app.js'));
   assert.ok(cacheCalls.added.includes('/temperature-display.js'));
+  assert.ok(cacheCalls.added.includes('/controller-message-help.js'));
   assert.ok(!cacheCalls.added.some((path) => path.startsWith('/api/')));
 });
 

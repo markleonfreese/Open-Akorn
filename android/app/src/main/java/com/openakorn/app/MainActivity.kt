@@ -83,6 +83,7 @@ class MainActivity : Activity() {
     private lateinit var fanStatusText: TextView
     private lateinit var alarmStatusText: TextView
     private lateinit var controllerMessageStatusText: TextView
+    private lateinit var controllerMessageHelpText: TextView
     private lateinit var controllerTimerStatusText: TextView
     private lateinit var nativeUnitText: TextView
     private lateinit var cookTimerText: TextView
@@ -420,6 +421,7 @@ class MainActivity : Activity() {
         fanStatusText = findViewById(R.id.fanStatusText)
         alarmStatusText = findViewById(R.id.alarmStatusText)
         controllerMessageStatusText = findViewById(R.id.controllerMessageStatusText)
+        controllerMessageHelpText = findViewById(R.id.controllerMessageHelpText)
         controllerTimerStatusText = findViewById(R.id.controllerTimerStatusText)
         nativeUnitText = findViewById(R.id.nativeUnitText)
         cookTimerText = findViewById(R.id.cookTimerText)
@@ -1515,6 +1517,8 @@ class MainActivity : Activity() {
             fanStatusText.setTextIfChanged(unknown)
             alarmStatusText.setTextIfChanged(unknown)
             controllerMessageStatusText.setTextIfChanged(getString(R.string.controller_message_not_reported))
+            controllerMessageHelpText.text = ""
+            controllerMessageHelpText.visibility = View.GONE
             controllerTimerStatusText.setTextIfChanged(getString(R.string.controller_timer_unknown))
             nativeUnitText.setTextIfChanged(getString(R.string.native_unit_unknown))
             if (alarmStatusText.currentTextColor != getColor(R.color.akorn_ink)) {
@@ -1602,10 +1606,15 @@ class MainActivity : Activity() {
             null -> getString(R.string.unknown)
         }
         alarmStatusText.setTextIfChanged(alarmText)
+        val messageCode = reading.controllerErrorCode
         controllerMessageStatusText.setTextIfChanged(
-            reading.controllerErrorCode?.let { getString(R.string.controller_message_reported, it) }
+            messageCode?.let { getString(R.string.controller_message_reported, it) }
                 ?: getString(R.string.controller_message_not_reported),
         )
+        val helpResource = ControllerMessageHelp.resourceId(messageCode)
+        controllerMessageHelpText.text = helpResource?.let { getString(it) }
+            ?: if (messageCode == null) "" else getString(R.string.controller_message_generic_help)
+        controllerMessageHelpText.visibility = if (messageCode == null) View.GONE else View.VISIBLE
         val alarmColor = getColor(if (reading.alarm == true) R.color.akorn_alarm else R.color.akorn_ink)
         if (alarmStatusText.currentTextColor != alarmColor) alarmStatusText.setTextColor(alarmColor)
     }

@@ -362,6 +362,18 @@ class AndroidLayoutContractTests(unittest.TestCase):
         self.assertIsNotNone(padding)
         self.assertGreaterEqual(int(padding.group(1)), 8)
 
+    def test_controller_message_help_is_available_without_reclassifying_alarm(self):
+        layout = parse(RES / 'layout' / 'monitor_dashboard.xml')
+        ids = {node.attrib.get(ANDROID + 'id', '') for node in layout.iter()}
+        self.assertIn('@+id/controllerMessageHelpText', ids)
+        source = (ROOT / 'android/app/src/main/java/com/openakorn/app/ControllerMessageHelp.kt').read_text()
+        self.assertIn('"ErH"', source)
+        self.assertIn('"ErP"', source)
+        self.assertIn('"ErF"', source)
+        self.assertNotIn('"ErU" ->', source)
+        protocol = (ROOT / 'monitor.py').read_text()
+        self.assertIn('alarm=None', protocol)
+
     def test_pwa_narrow_header_keeps_install_action_and_brand_on_one_line(self):
         css = (ROOT / 'pwa' / 'styles.css').read_text()
         html = (ROOT / 'pwa' / 'index.html').read_text()
