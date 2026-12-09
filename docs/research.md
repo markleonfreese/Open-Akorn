@@ -61,3 +61,7 @@ Community specification reports BLE advertisements Akorn-*, Gravity980-* or BLEW
 - Replacement hardware fallback: https://github.com/mantellian/chargriller-980-controller (Gravity 980 ESP32 WIP; does not prove AKORN sensor compatibility).
 - Similar local-first projects, architecture references only: https://github.com/kalub92/OpenSpark , https://github.com/dipseth/masterbuilt_smoker_connect , https://github.com/rellerton/kamado-joe-ha .
 - Android APK extraction: https://developer.android.com/tools/adb ; JADX: https://github.com/skylot/jadx ; Bleak: https://github.com/hbldh/bleak ; Android Bluetooth HCI snoop and Wireshark can corroborate static findings on owner-controlled hardware. Use actual device PIN if required, not bypassing device authentication. No need to patch vendor cloud login.
+
+## Exact controller revision identification — 2026-12-09
+
+The owner reports that the controller's rear label shows only an alphanumeric identifier, with no visible firmware/build field. Keep that identifier private and do not treat it as a model or firmware version. Char-Griller's [900839 replacement controller assembly listing](https://www.chargriller.com/products/900839-controller-assembly-auto-kamado) says the part is for AKORN Auto-Kamado grills, but does not identify the board revision installed in this owner's grill. Exact firmware/build identification therefore remains an open physical-validation prerequisite.

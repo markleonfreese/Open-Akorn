@@ -451,3 +451,7 @@
 - Bumped Android `versionCode` from 4 to 5 and `versionName` from 0.1.3 to 0.1.4 so the current preview can be distinguished from the owner's earlier build. PR #1 remains open/draft at `50b0fe5047a9a070dd475a5c5819389f91b36581`.
 - Local verification: Python 130/130, Node 35/35, PWA JavaScript syntax, Python compileall and `git diff --check` passed. Local Android SDK/Gradle remains unavailable.
 - Exact-head CI [48275955224](https://github.com/markleonfreese/Open-Akorn/actions/runs/48275955224) passed Python 3.11/3.13, Android unit tests, lint and debug APK packaging. Downloaded APK ZIP integrity passed; size 2,986,986 bytes and SHA-256 `809374b3a36f5f4f85ae8cd8edef5ecdad656d9b9280b95bc254d5552d7e6242`. The local copy is listed in [owner-quickstart.md](owner-quickstart.md). CI signing is ephemeral; no phone installation or runtime validation is claimed.
+
+## Exact controller revision remains unidentified — 9 Dec 2026
+
+- The owner reports that the controller rear label contains only an alphanumeric identifier, without a visible firmware/build field; the value is intentionally not copied into public project files. The vendor's [900839 Auto-Kamado controller assembly listing](https://www.chargriller.com/products/900839-controller-assembly-auto-kamado) identifies a replacement part for this grill family, not the revision installed in this unit. The supervised physical acceptance checklist now records this limit. Protocol-to-firmware compatibility and all command semantics remain unverified.
