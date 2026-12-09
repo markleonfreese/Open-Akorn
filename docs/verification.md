@@ -1,5 +1,11 @@
 # Verification — 28 Nov 2026 AWST
 
+## Regional support and vendor-server evidence refresh — 9 Dec 2026 AWST
+
+- Rechecked Char-Griller's official app announcement: it continues to state that Australia/New Zealand app support remains “for the time being” while US mobile service is discontinued. This is a support statement, not a live endpoint test.
+- Rechecked the Australian App Store listing and how-to article. The listing describes local Wi-Fi/Bluetooth and lists iOS 2.0.5; the how-to describes target/timer screens and a one-device-at-a-time rule but is specifically for Gravity 980. Neither proves Android APK 2.0.8 service health or Auto-Kamado protocol semantics.
+- Existing bounded APK inspection still found local TCP/BLE call sites and no app-owned Char-Griller HTTP/API hostname; inspection is incomplete, and dynamic server dependency remains unverified. There is no evidence-backed vendor endpoint contract to emulate. Sources: [official support announcement](https://www.chargriller.com/blogs/tips-and-care/how-to-install-the-char-griller-app), [Australian app how-to](https://chargrilleraustralia.com.au/how-to-use-char-griller-app/), [Australian App Store listing](https://apps.apple.com/au/app/char-griller/id1551650169).
+
 ## Read-only transport write guards — 9 Dec 2026 AWST
 
 - Added source-contract regression checks in `tests/test_read_only_acceptance.py`: production Android Kotlin must not call `BluetoothGatt.writeCharacteristic`; its `writeDescriptor` remains the Client Characteristic Configuration Descriptor notification subscription only. Android `TcpMonitor` must use its input stream without an output stream, and Python monitor source must not add characteristic/descriptor writes or `sendall` controller output.
