@@ -1,5 +1,11 @@
 # Verification — 28 Nov 2026 AWST
 
+## Android Activity recreation reconnect — 9 Dec 2026 AWST
+
+- Fixed an Activity-owner lifecycle gap: the foreground service previously kept the process alive while `MainActivity` owned the TCP/BLE session. If Android recreated that Activity in the same process, the old transport could remain orphaned while the new screen would not resume. The Activity now saves whether a previously live foreground session existed, closes its own transport during destruction, and reconnects on recreation only when the same-boot resume intent and saved endpoint are valid. Explicit **Disconnect** clears the intent; a reboot still requires explicit reconnect.
+- Added a Kotlin policy regression and a Python Android source-contract test for the same-process case. Local checks on `fd6782e`: Python 116/116, Node 29/29, and `git diff --check` passed. Local Android Gradle could not run because this Mac has no usable Java runtime.
+- Exact-head PR CI [48247872677](https://github.com/markleonfreese/Open-Akorn/actions/runs/48247872677) passed Python 3.11/3.13, Android unit tests, lint and debug APK packaging. Owner preview artifact: `open-akorn-debug-fd6782ef8a1848d811b01224c5dc08bc2ea92f60`; local copy [app-debug.apk](/Users/markfreese/Downloads/open-akorn-ci-48247872677/app-debug.apk), SHA-256 `9b7897408cedb83d0130ff0b5071a2e5f5d6824e46efb23637c0f90347072c80`, ZIP integrity passed. Samsung lifecycle behavior remains to be tested physically.
+
 ## Simulator and read-only regression check — 9 Dec 2026 AWST
 
 - Audited the Android simulator controls against the project deliverable: configurable pit/probe temperatures, controller-native unit, disconnected probes, alarm state, reported fan/timer/message values, and a forced connection-failure scenario are present. `DemoScenarioTest` and Android layout/source-contract tests cover configuration, sentinels and connection-state affordances. This is synthetic/source evidence, not physical grill validation.
