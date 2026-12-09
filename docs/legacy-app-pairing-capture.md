@@ -1,0 +1,38 @@
+# Capturing the official app's BLE pairing
+
+This procedure records one owner-initiated Char-Griller app pairing attempt with the owner's own Auto-Kamado. It is for protocol observation only. Keep the factory controller, firmware and interlocks unchanged. Do not issue target, fan, power, timer or alarm commands during this capture.
+
+## What the capture can show
+
+Android's Bluetooth HCI snoop log records Bluetooth packets handled by the phone. It may distinguish a system BLE pairing exchange from an app-level GATT write, and show which GATT service/characteristic is used. It does not prove what the controller does internally. If the link is encrypted, packet fields or application payloads may be unavailable or represented differently. It does not capture Wi-Fi traffic or prove whether a vendor service is contacted.
+
+Treat the full bug report and HCI log as secrets. They can contain pairing codes, BLE addresses, Wi-Fi SSIDs/passwords, device names, tokens, keys, and unrelated phone diagnostics. Keep them on the owner's computer outside this repository. Do not attach or publish the raw bug report or capture. Share only a reviewed, sanitized summary.
+
+## Before the attempt
+
+1. Keep the grill cold, empty of fuel, and unlit. Do not change controller settings for this capture.
+2. Record the phone model, Android version/build, Char-Griller app version, controller model, and local time. Keep serial numbers, BLE addresses, IPs, and network names private.
+3. Close Open-Akorn and any other grill client so the official app is the only phone client.
+4. On the Samsung phone, open **Settings → About phone → Software information**, tap **Build number** seven times, then return to **Settings → Developer options**. Samsung may ask for the phone unlock code to enable developer options.
+5. In Developer options, enable **Bluetooth HCI snoop log**. If the setting offers capture modes, choose the full/unfiltered option. Turn Bluetooth off and back on once so logging starts.
+6. Keep other nearby Bluetooth apps/devices idle where practical. Do not start a router-wide packet capture or install a proxy/certificate.
+
+Android's current debugging guidance describes enabling HCI snoop, restarting Bluetooth, and retrieving the log from a bug report. Samsung menu wording and log location can vary by software build: [Android Bluetooth debugging](https://source.android.com/docs/core/connect/bluetooth/verifying_debugging), [Android Developer options](https://developer.android.com/studio/debug/dev-options).
+
+## One controlled pairing attempt
+
+1. Open the official Char-Griller app and navigate only to the pairing screen already reached by the owner.
+2. Note the local time immediately before tapping the action that starts pairing. When the app asks for the code shown on the controller, enter the displayed code once. Do not send the code in chat or include it in notes.
+3. Let the attempt finish. Record whether it succeeds, fails, or asks for Wi-Fi credentials. If it asks for a Wi-Fi password, stop before entering it; credential provisioning is a separate step and is not part of this capture.
+4. If pairing succeeds, record the time and stop. Do not change grill targets, fan, timer, power or alarm. Do not repeat pairing or explore control screens yet.
+5. Turn Bluetooth HCI snoop logging off after the attempt; restart Bluetooth again.
+
+## Save and review privately
+
+1. Use **Developer options → Take bug report** and save the resulting archive to a private local folder outside the repository. The bug report contains much more than Bluetooth data; do not share it.
+2. Extract the Bluetooth snoop log locally using the AOSP `btsnooz.py` utility if the archive contains a snoozed log. Follow the extraction steps in the [AOSP debugging guide](https://source.android.com/docs/core/connect/bluetooth/verifying_debugging#debugging-with-bug-reports). Keep both the original archive and extracted log private until review is complete.
+3. Before sharing any derived data, remove or replace pairing code/passkey, BLE address, serial/device identifiers, SSID/password, IP, tokens, encryption keys and unrelated phone data. Never commit raw packets or captures.
+4. A useful sanitized summary contains: timestamps relative to the attempt; connection and pairing status; advertised name with a placeholder; service and characteristic UUIDs; operation types (read/write/notify); payload lengths; and only protocol fields whose secret-free meaning is confirmed. Preserve unknown payload bytes only as synthetic placeholders, not exact raw values.
+5. If a safe sanitized summary is not possible, keep the capture private and share only the visible outcome and error text with identifiers removed.
+
+This is an owner-operated pairing of the official application with the owner's grill, not a bypass or impersonation. No vendor server redirection, TLS interception, credential replay, firmware change, or Open-Akorn control write is included.

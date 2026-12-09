@@ -1,5 +1,11 @@
 # Verification — 28 Nov 2026 AWST
 
+## Official-app pairing capture procedure — 9 Dec 2026 AWST
+
+- Added a bounded, owner-operated Android HCI snoop workflow in `docs/legacy-app-pairing-capture.md` for one official-app pairing attempt. It distinguishes BLE packet evidence from runtime/server claims, stops before entering Wi-Fi credentials, and keeps raw bug reports/captures private and outside Git. `docs/bench.md` now points to this procedure.
+- No pairing was performed and no capture was collected or inspected in this update. The pairing code, exchange semantics, credential provisioning behavior, and controller state changes remain unknown. The user-reported prompt is not proof of a particular BLE pairing mechanism.
+- Source for the workflow: [AOSP Bluetooth debugging](https://source.android.com/docs/core/connect/bluetooth/verifying_debugging) and [Android Developer options](https://developer.android.com/studio/debug/dev-options). HCI snoop may reveal sensitive data; any future analysis must remain local until a sanitized summary is produced.
+
 ## APK third-party HTTP references — 5 Dec 2026 AWST
 
 - Full-DEX static API-reference inspection found the legacy APK's `HttpURLConnection` calls inside Tencent Bugly library classes and URL literals for Bugly reporting/trace endpoints. No app-owned HTTP client call site or Char-Griller API hostname was found. The application class has no static `CrashReport.initCrashReport` call, and the merged manifest contains no Bugly initialization provider; no conclusion about runtime reporting can be made without running the APK.
