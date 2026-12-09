@@ -1,5 +1,10 @@
 # Verification — 28 Nov 2026 AWST
 
+## Official-app controller-code prompt — owner report, 9 Dec 2026 AWST
+
+- The owner reports that Char-Griller reaches a pairing step that asks them to enter the code displayed by the Auto-Kamado controller. This confirms the app presents a code-entry flow on the owner's phone; pairing completion, Bluetooth security mode, GATT exchange, Wi-Fi provisioning and server dependence are still unverified.
+- Before entering the code, enable Samsung Bluetooth HCI snoop, restart Bluetooth, then make one controlled attempt and save a bug report privately. The existing [capture guide](legacy-app-pairing-capture.md) and `scripts/summarize_btsnoop.py` are ready. Raw bug reports may include the code in Logcat and unrelated phone data; keep them outside Git and stop before entering Wi-Fi credentials. HCI covers Bluetooth only.
+
 ## Auto-scaled temperature graphs — 9 Dec 2026 AWST
 
 - Fixed the fixed 0–400°C vertical axis in both clients, which compressed common meat-probe readings. Graphs now fit the visible current/target temperature range with padding, a 40°C minimum span, and 0–400°C bounds; empty graphs use 0–100°C. PWA and Android use matching scale rules and label the axis in Celsius. Session gaps and existing current/target series remain unchanged.
