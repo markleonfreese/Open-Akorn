@@ -42,10 +42,10 @@ class PitTargetAlertTrackerTest {
 
     @Test
     fun celsiusControllerCrossingUsesExactCelsiusRatherThanRoundedFahrenheit() {
-        assertNull(tracker.update(reading(199, 199, "celsius", currentC = 92, targetC = 93)))
+        assertNull(tracker.update(reading(199, 199, "celsius", currentC = 92.0, targetC = 93.0)))
         assertEquals(
             PitTargetReached(93.0, 199, "celsius"),
-            tracker.update(reading(199, 199, "celsius", currentC = 93, targetC = 93)),
+            tracker.update(reading(199, 199, "celsius", currentC = 93.0, targetC = 93.0)),
         )
     }
 
