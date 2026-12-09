@@ -1,5 +1,11 @@
 # Verification — 28 Nov 2026 AWST
 
+## Read-only transport write guards — 9 Dec 2026 AWST
+
+- Added source-contract regression checks in `tests/test_read_only_acceptance.py`: production Android Kotlin must not call `BluetoothGatt.writeCharacteristic`; its `writeDescriptor` remains the Client Characteristic Configuration Descriptor notification subscription only. Android `TcpMonitor` must use its input stream without an output stream, and Python monitor source must not add characteristic/descriptor writes or `sendall` controller output.
+- Local checks passed: Python 110/110, Node 5/5, Python compileall and `git diff --check`. These source contracts prevent common write-path regressions; they do not establish physical firmware behavior or replace device acceptance.
+- Exact-head PR CI is pending. The tests run in the standard-library CI job; Android-specific runtime and hardware compatibility remain separate.
+
 ## Unclassified fan diagnostics — 9 Dec 2026 AWST
 
 - Source commit `1f6a9fa239b6638bc3169fc74b38fd9b6b8ec36f` preserves the APK-derived fan word at bytes 16–17 as `fan_raw`; Android and PWA show unknown encodings in hexadecimal and label their meaning unverified. The APK-static `0x1000` timer sentinel now displays as “not set” rather than missing. No command path was added.

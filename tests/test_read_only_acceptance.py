@@ -1,5 +1,6 @@
 """Additional read-only regression fixtures; no physical device or broker."""
 import json
+from pathlib import Path
 import threading
 import unittest
 from datetime import datetime, timezone
@@ -7,6 +8,24 @@ from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 from monitor import FRAME, Snapshot, decode, server
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class TransportWriteSafetyTests(unittest.TestCase):
+    def test_android_sources_only_write_the_ble_notification_descriptor(self):
+        source_root = ROOT / 'android/app/src/main/java'
+        sources = '\n'.join(path.read_text() for path in source_root.rglob('*.kt'))
+        self.assertNotRegex(sources, r'\.writeCharacteristic\s*\(')
+        self.assertIn('writeDescriptor(descriptor, BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE)', sources)
+        self.assertIn('descriptor.uuid == cccdUuid', sources)
+
+    def test_tcp_and_python_ble_clients_have_no_controller_output_calls(self):
+        tcp_source = (ROOT / 'android/app/src/main/java/com/openakorn/app/TcpMonitor.kt').read_text()
+        self.assertIn('connection.getInputStream()', tcp_source)
+        self.assertNotRegex(tcp_source, r'\.(?:getOutputStream|outputStream)\s*\(')
+        python_source = (ROOT / 'monitor.py').read_text()
+        self.assertNotRegex(python_source, r'\b(?:write_gatt_char|write_gatt_descriptor|sendall)\s*\(')
 
 
 class ProtocolFixtureTests(unittest.TestCase):
