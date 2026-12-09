@@ -88,6 +88,8 @@ python3 monitor.py --ip 192.168.1.50
 
 Replace the example IP with the actual private address. Open the same browser URL. The monitor accepts the APK-derived 20-byte profile only; the community 16-byte candidate is rejected while its native unit and status meanings are unknown. If connection fails or values differ from the controller, stop and record what happened. Do not guess alternate frame sizes or issue commands.
 
+For a live gateway without MQTT, the PWA shows **Saved grills** after it receives status from the gateway. Profiles (up to 12) are kept only in this browser's local storage; they contain a label and either a private IPv4 address or exact `Akorn-*` advertised name. Saving or selecting only fills the form. Tap **Connect to selected grill** to switch the single read-only gateway session; the old transport stops and its readings clear before the new selection starts. This is same-origin localhost only and does not add an inbound network listener. It is hidden in demo and MQTT modes. Forgetting a profile removes the browser bookmark but does not disconnect an already-active gateway target. Do not use the PWA switcher while an MQTT device entity is attached; restart the gateway with the intended target instead.
+
 ## 4. Bluetooth fallback
 
 If Wi-Fi is unavailable, use Bluetooth on the laptop. Install the optional dependency into a virtual environment:

@@ -1,6 +1,7 @@
-const CACHE_NAME = 'open-akorn-shell-v17';
+const CACHE_NAME = 'open-akorn-shell-v18';
 const APP_SHELL = [
   '/',
+  '/grill-profiles.js',
   '/session-history.js',
   '/temperature-display.js',
   '/app.js',

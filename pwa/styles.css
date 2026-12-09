@@ -57,6 +57,18 @@ h2 { margin: 0; font-size: 19px; letter-spacing: -.02em; }
 .connection { display: flex; align-items: center; gap: 12px; min-height: 72px; padding: 14px 16px; }
 .diagnostics { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; padding: 8px 0; }
 .diagnostics span { color: var(--muted); font-size: 12px; }
+.grill-profiles { display: grid; gap: 10px; margin-top: 12px; padding: 16px; border: 1px solid var(--line); border-radius: 16px; background: var(--paper); }
+.grill-profiles[hidden] { display: none; }
+.grill-profiles h2, .grill-profiles p { margin: 0; }
+.grill-profiles p { color: var(--muted); font-size: 13px; line-height: 1.4; }
+.grill-profiles > label, .profile-editor label { font-size: 13px; font-weight: 700; }
+.grill-profiles select, .grill-profiles input { width: 100%; min-height: 44px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: white; color: var(--ink); font: inherit; }
+.profile-editor { display: grid; gap: 8px; }
+.profile-actions { display: grid; gap: 8px; }
+.profile-actions button { min-height: 48px; border: 0; border-radius: 10px; padding: 8px 12px; background: var(--green); color: white; font: inherit; font-weight: 700; }
+.profile-actions .secondary-button { border: 1px solid var(--line); background: transparent; color: var(--ink); }
+.profile-actions button:disabled { opacity: .6; }
+.grill-profiles [role="status"] { min-height: 1.4em; }
 .state-dot { width: 11px; height: 11px; flex: 0 0 auto; border-radius: 50%; background: #8b9189; box-shadow: 0 0 0 4px #eef0eb; }
 .state-dot.live { background: var(--green); box-shadow: 0 0 0 4px var(--green-soft); }
 .state-dot.problem { background: var(--amber); box-shadow: 0 0 0 4px #fbefdc; }
@@ -135,6 +147,8 @@ footer { padding: 17px 5px 5px; color: var(--muted); font-size: 11px; text-align
   .pit-panel { padding-top: 25px; padding-bottom: 23px; }
   .probe-card { min-height: 170px; padding: 21px; }
   .reported-status { padding: 17px 21px; }
+  .profile-editor { grid-template-columns: minmax(150px, 1fr) minmax(220px, 2fr); align-items: center; }
+  .profile-actions { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 
 @media (min-width: 900px) and (orientation: landscape) {

@@ -1,5 +1,12 @@
 # Verification — 28 Nov 2026 AWST
 
+## Sequential PWA grill profiles — 9 Dec 2026 AWST
+
+- Closed a feature-parity gap: the PWA can now save up to 12 browser-local TCP/BLE profiles and switch the loopback gateway only after an explicit **Connect** action. The gateway accepts RFC1918 IPv4 or exact `Akorn-*` names, checks the same-origin Host/Origin/Fetch Metadata, stops the previous read-only transport, clears its snapshot, then starts the next transport. Demo and MQTT runs have no switch endpoint, preventing synthetic-to-live changes and mixing multiple grills into one configured HA entity.
+- PWA profile labels/endpoints remain in browser local storage; the `/api/status` response and sanitised diagnostics omit endpoints. The profile API is POST-only, JSON-bounded, loopback-bound and does not add grill command or provisioning paths. Session graph and alert trackers reset on connection-generation change.
+- Synthetic/unit evidence: Python monitor tests passed 32/32; PWA API/layout tests passed 21/21, including same-origin rejection, RFC1918/name validation, explicit target switching and demo endpoint denial. Node service-worker/session/profile tests passed 15/15. `node --check`, Python compile and `git diff --check` passed. These tests use fake profile switching and do not establish physical TCP/BLE behavior or owner-browser usability.
+- Owner-device acceptance remains open. Do not use the PWA profile switch while MQTT is enabled; restart the gateway with the intended target instead.
+
 ## Android Activity recreation reconnect — 9 Dec 2026 AWST
 
 - Fixed an Activity-owner lifecycle gap: the foreground service previously kept the process alive while `MainActivity` owned the TCP/BLE session. If Android recreated that Activity in the same process, the old transport could remain orphaned while the new screen would not resume. The Activity now saves whether a previously live foreground session existed, closes its own transport during destruction, and reconnects on recreation only when the same-boot resume intent and saved endpoint are valid. Explicit **Disconnect** clears the intent; a reboot still requires explicit reconnect.

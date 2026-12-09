@@ -27,9 +27,19 @@ const clearSessionHistory = document.querySelector('#clearSessionHistory');
 const exportSessionHistory = document.querySelector('#exportSessionHistory');
 const showLiveGraph = document.querySelector('#showLiveGraph');
 const sessionStorageNote = document.querySelector('#sessionStorageNote');
+const grillProfilesSection = document.querySelector('#grillProfiles');
+const savedGrillProfile = document.querySelector('#savedGrillProfile');
+const grillProfileName = document.querySelector('#grillProfileName');
+const grillProfileTransport = document.querySelector('#grillProfileTransport');
+const grillProfileEndpoint = document.querySelector('#grillProfileEndpoint');
+const saveGrillProfile = document.querySelector('#saveGrillProfile');
+const connectGrillProfile = document.querySelector('#connectGrillProfile');
+const forgetGrillProfile = document.querySelector('#forgetGrillProfile');
+const grillProfileStatus = document.querySelector('#grillProfileStatus');
 let sessionStorage = null;
 try { sessionStorage = window.localStorage; } catch (_error) {}
 const cookSessions = window.OpenAkornSessionHistory.createSessionHistory(sessionStorage);
+const grillProfileStore = window.OpenAkornGrillProfiles.createProfileStore(sessionStorage);
 let installPrompt = null;
 let cookTimerDeadline = null;
 let cookTimerFinishedAnnounced = false;
@@ -40,6 +50,7 @@ let pitTargetAlertsEnabled = false;
 let pitTargetAlertTracker = window.OpenAkornProbeTargetAlerts.createPitTargetAlertTracker();
 let temperatureSamples = [];
 let graphSource = null;
+let lastConnectionGeneration = null;
 let lastGraphSampleAt = 0;
 let selectedSessionId = null;
 let latestStatusPayload = null;
@@ -440,6 +451,20 @@ function drawTemperatureChart() {
 
 function renderStatus(payload) {
   latestStatusPayload = payload;
+  grillProfilesSection.hidden = payload?.profile_switching_available !== true;
+  const generation = Number.isSafeInteger(payload?.connection_generation) ? payload.connection_generation : null;
+  if (generation !== null && lastConnectionGeneration !== null && generation !== lastConnectionGeneration) {
+    temperatureSamples = [];
+    lastGraphSampleAt = 0;
+    selectedSessionId = null;
+    showLiveGraph.hidden = true;
+    chamberAlertTracker.reset();
+    probeTargetAlertTracker.reset();
+    pitTargetAlertTracker.reset();
+    lastChamberSampleSequence = null;
+    temperatureGraphNote.textContent = '°C · fresh samples from this connection. Gaps stay visible.';
+  }
+  if (generation !== null) lastConnectionGeneration = generation;
   const state = payload?.state || 'unavailable';
   const live = state === 'live' && payload?.reading;
   const isDemo = payload?.demo === true || payload?.source === 'demo';
@@ -487,6 +512,95 @@ function renderStatus(payload) {
     ? `${reading.controller_error_code} reported · meaning unverified`
     : 'Not reported');
 }
+
+function renderSavedGrillProfiles() {
+  const profiles = grillProfileStore.list();
+  const selected = savedGrillProfile.value;
+  savedGrillProfile.replaceChildren(new Option('Choose a saved grill', ''));
+  for (const profile of profiles) {
+    const transport = profile.transport === 'tcp' ? 'Wi-Fi' : 'Bluetooth';
+    savedGrillProfile.add(new Option(`${profile.label} · ${transport} · ${profile.endpoint}`, profile.id));
+  }
+  if (profiles.some((profile) => profile.id === selected)) savedGrillProfile.value = selected;
+  connectGrillProfile.disabled = !savedGrillProfile.value;
+  forgetGrillProfile.disabled = !savedGrillProfile.value;
+  saveGrillProfile.disabled = profiles.length >= grillProfileStore.maxProfiles;
+}
+
+function selectedGrillProfile() {
+  return grillProfileStore.list().find((profile) => profile.id === savedGrillProfile.value) || null;
+}
+
+savedGrillProfile.addEventListener('change', () => {
+  const profile = selectedGrillProfile();
+  if (!profile) return;
+  grillProfileName.value = profile.label;
+  grillProfileTransport.value = profile.transport;
+  grillProfileEndpoint.value = profile.endpoint;
+  renderSavedGrillProfiles();
+});
+
+grillProfileTransport.addEventListener('change', () => {
+  grillProfileEndpoint.placeholder = grillProfileTransport.value === 'tcp' ? '192.168.1.50' : 'Akorn-EXACT-NAME';
+});
+
+saveGrillProfile.addEventListener('click', () => {
+  try {
+    const id = globalThis.crypto?.randomUUID?.().replaceAll('-', '') || `${Date.now()}-${Math.random().toString(16).slice(2)}`;
+    const profile = grillProfileStore.add({
+      id,
+      label: grillProfileName.value,
+      transport: grillProfileTransport.value,
+      endpoint: grillProfileEndpoint.value,
+    });
+    renderSavedGrillProfiles();
+    savedGrillProfile.value = profile.id;
+    renderSavedGrillProfiles();
+    grillProfileStatus.textContent = 'Saved in this browser only. It has not connected.';
+  } catch (error) {
+    grillProfileStatus.textContent = error instanceof Error ? error.message : 'Could not save this profile.';
+  }
+});
+
+connectGrillProfile.addEventListener('click', async () => {
+  const profile = selectedGrillProfile();
+  if (!profile || latestStatusPayload?.profile_switching_available !== true) return;
+  connectGrillProfile.disabled = true;
+  grillProfileStatus.textContent = 'Closing the previous read-only connection and opening the selected grill…';
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 15_000);
+  try {
+    const response = await fetch('/api/profile', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ transport: profile.transport, endpoint: profile.endpoint }),
+      signal: controller.signal,
+      cache: 'no-store',
+    });
+    if (!response.ok) throw new Error(response.status === 403
+      ? 'Profile switching was rejected by the local-origin check.'
+      : 'Could not switch the local read-only connection.');
+    grillProfileStatus.textContent = 'Selected. Waiting for fresh status from this grill…';
+  } catch (error) {
+    grillProfileStatus.textContent = error?.name === 'AbortError'
+      ? 'Switch timed out. Check connection status before trying again.'
+      : error instanceof Error ? error.message : 'Could not switch the local read-only connection.';
+  } finally {
+    clearTimeout(timeout);
+    renderSavedGrillProfiles();
+  }
+});
+
+forgetGrillProfile.addEventListener('click', () => {
+  const profile = selectedGrillProfile();
+  if (!profile) return;
+  grillProfileStore.remove(profile.id);
+  grillProfileName.value = '';
+  grillProfileEndpoint.value = '';
+  savedGrillProfile.value = '';
+  renderSavedGrillProfiles();
+  grillProfileStatus.textContent = 'Removed from this browser. An active gateway connection is unchanged.';
+});
 
 async function poll() {
   const controller = new AbortController();
@@ -608,6 +722,7 @@ showLiveGraph.addEventListener('click', () => {
 });
 
 renderTimerNotificationControl();
+renderSavedGrillProfiles();
 displayUnitPreference.value = preferredDisplayUnit;
 displayUnitPreference.addEventListener('change', () => {
   preferredDisplayUnit = displayUnitPreference.value === 'fahrenheit' ? 'fahrenheit' : 'celsius';

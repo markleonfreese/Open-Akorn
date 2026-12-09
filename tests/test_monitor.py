@@ -9,15 +9,80 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from monitor import (BLE_STATUS_HEADER, BLE_STATUS_SERVICE_UUID, BLE_STATUS_UUID,
-                     BleStatusFrameAssembler, FRAME, Snapshot,
+                     BleStatusFrameAssembler, FRAME, ReadOnlyTransportManager, Snapshot,
                      decode, decode_ble_status_notification, demo_reading, read_frames,
-                     receive, receive_ble, receive_ble_worker)
+                     read_socket_frames, receive, receive_ble, receive_ble_worker,
+                     validate_profile_target)
 
 # Community-documented core example plus synthetic AKORN fan extension.
 FRAME = bytes.fromhex('006900e110000045006003e81000100010321100')
 BLE_SERVICE_UUID = '0000aaaa-0000-1000-8000-00805f9b34fb'
 
 class MonitorTests(unittest.TestCase):
+    def test_profile_target_validation_only_accepts_private_tcp_or_exact_akorn_ble(self):
+        self.assertEqual(validate_profile_target('tcp', '192.168.1.50'), ('tcp', '192.168.1.50'))
+        self.assertEqual(validate_profile_target('ble', 'Akorn-ABC_123'), ('ble', 'Akorn-ABC_123'))
+        for target in (
+            ('tcp', '127.0.0.1'), ('tcp', '169.254.1.2'), ('tcp', '8.8.8.8'),
+            ('tcp', 'grill.local'), ('ble', 'not-an-akorn'), ('udp', '192.168.1.3'),
+        ):
+            with self.subTest(target=target), self.assertRaises(ValueError):
+                validate_profile_target(*target)
+
+    def test_transport_manager_stops_old_worker_clears_snapshot_and_switches_one_target(self):
+        state = Snapshot()
+        state.publish(decode(FRAME, 20))
+        events = []
+
+        def worker_factory(_transport, _endpoint, _state, stop_event):
+            events.append(stop_event)
+            return lambda: stop_event.wait()
+
+        manager = ReadOnlyTransportManager(state, 'tcp', '192.168.1.40', worker_factory)
+        try:
+            self.assertEqual(manager.switch('ble', 'Akorn-ABC'), ('ble', 1))
+            self.assertTrue(events[0].is_set())
+            self.assertEqual(manager.current(), ('ble', 1))
+            snapshot = state.get()
+            self.assertEqual(snapshot['state'], 'waiting')
+            self.assertIsNone(snapshot['reading'])
+            self.assertIsNone(snapshot['last_seen_at'])
+            self.assertEqual(snapshot['valid_frame_count'], 0)
+        finally:
+            manager.close()
+
+    def test_transport_manager_same_target_does_not_restart_or_increment_generation(self):
+        events = []
+
+        def worker_factory(_transport, _endpoint, _state, stop_event):
+            events.append(stop_event)
+            return lambda: stop_event.wait()
+
+        manager = ReadOnlyTransportManager(Snapshot(), 'tcp', '192.168.1.40', worker_factory)
+        try:
+            self.assertEqual(manager.switch('tcp', '192.168.1.40'), ('tcp', 0))
+            self.assertEqual(len(events), 1)
+        finally:
+            manager.close()
+
+    def test_tcp_frame_reader_stops_promptly_without_emitting_a_partial_frame(self):
+        client, peer = socket.socketpair()
+        client.settimeout(0.02)
+        stop_event = threading.Event()
+        frames = []
+        reader = threading.Thread(
+            target=lambda: frames.extend(read_socket_frames(client, 20, stop_event)),
+            daemon=True,
+        )
+        reader.start()
+        time.sleep(0.04)
+        stop_event.set()
+        reader.join(1)
+        client.close()
+        peer.close()
+        self.assertFalse(reader.is_alive())
+        self.assertEqual(frames, [])
+
     def test_temperature_and_sentinels(self):
         v = decode(FRAME, 20)
         self.assertEqual(v['pit']['current_c'], 40.6)

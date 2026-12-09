@@ -5,7 +5,8 @@ import threading
 import unittest
 import xml.etree.ElementTree as ET
 from pathlib import Path
-from urllib.request import urlopen
+from urllib.error import HTTPError
+from urllib.request import Request, urlopen
 
 from monitor import FRAME, Snapshot, decode, server
 
@@ -43,15 +44,32 @@ class PwaTests(unittest.TestCase):
         self.assertIn('Graphs, session history and Home Assistant use Celsius', html)
         self.assertIn("localStorage?.getItem(`open-akorn-display-unit-v1:${location.origin}`)", script)
         self.assertIn('window.OpenAkornTemperatureDisplay.format', script)
-        self.assertIn("'open-akorn-shell-v17'", worker)
+        self.assertIn("'open-akorn-shell-v18'", worker)
         self.assertIn('src="/temperature-display.js"', html)
         self.assertIn("localStorage?.getItem('open-akorn-chamber-alerts-v1')", script)
         self.assertIn("const summary = ['pit', 'probe1', 'probe2']", script)
         self.assertIn('Unclassified raw setting 0x', script)
         self.assertIn("reading?.timer_raw?.toLowerCase() === '1000'", script)
 
+    def test_pwa_profiles_are_local_explicit_and_reset_live_session_on_gateway_switch(self):
+        root = Path(__file__).resolve().parents[1]
+        html = (root / 'pwa' / 'index.html').read_text()
+        script = (root / 'pwa' / 'app.js').read_text()
+        profiles = (root / 'pwa' / 'grill-profiles.js').read_text()
+        for field in ('savedGrillProfile', 'grillProfileName', 'grillProfileTransport', 'grillProfileEndpoint',
+                      'saveGrillProfile', 'connectGrillProfile', 'forgetGrillProfile'):
+            self.assertIn(f'id="{field}"', html)
+        self.assertIn('Profiles stay in this browser', html)
+        self.assertIn('open-akorn-grill-profiles-v1', profiles)
+        self.assertIn('const MAX_PROFILES = 12', profiles)
+        self.assertIn('payload?.profile_switching_available !== true', script)
+        self.assertIn("fetch('/api/profile'", script)
+        self.assertIn("method: 'POST'", script)
+        self.assertIn('temperatureSamples = []', script)
+        self.assertIn('grillProfileStatus', script)
+
     def test_app_shell_assets_are_served_but_status_is_not_cached(self):
-        for path in ('/', '/app.js', '/session-history.js', '/temperature-display.js', '/probe-target-alerts.js', '/chamber-drift-alerts.js', '/styles.css', '/service-worker.js',
+        for path in ('/', '/app.js', '/grill-profiles.js', '/session-history.js', '/temperature-display.js', '/probe-target-alerts.js', '/chamber-drift-alerts.js', '/styles.css', '/service-worker.js',
                      '/icon.svg', '/icon-192.png', '/icon-512.png'):
             with self.subTest(path=path), urlopen(self.base + path, timeout=3) as response:
                 self.assertEqual(response.status, 200)
@@ -72,6 +90,116 @@ class PwaTests(unittest.TestCase):
         self.assertEqual(payload['reconnect_count'], 0)
         self.assertEqual(payload['protocol_profile'], 'apk-2.0.8-20-byte-status')
         self.assertEqual(payload['protocol_validation'], 'static-only')
+        self.assertFalse(payload['profile_switching_available'])
+        self.assertEqual(payload['connection_generation'], 0)
+
+    def test_profile_switch_api_requires_same_origin_and_accepts_only_profile_metadata(self):
+        class FakeManager:
+            def __init__(self):
+                self.target = ('tcp', 0)
+                self.requests = []
+
+            def current(self):
+                return self.target
+
+            def switch(self, transport, endpoint):
+                self.requests.append((transport, endpoint))
+                self.target = (transport, self.target[1] + 1)
+                return self.target
+
+        manager = FakeManager()
+        httpd = server(self.snapshot, False, 0, source='tcp', transport_manager=manager)
+        worker = threading.Thread(target=httpd.serve_forever, daemon=True)
+        worker.start()
+        base = f'http://127.0.0.1:{httpd.server_port}'
+        try:
+            with urlopen(base + '/api/status', timeout=3) as response:
+                status = json.load(response)
+            self.assertTrue(status['profile_switching_available'])
+            self.assertEqual(status['connection_generation'], 0)
+
+            blocked = Request(
+                base + '/api/profile',
+                data=b'{"transport":"tcp","endpoint":"192.168.1.50"}',
+                headers={'Origin': 'http://attacker.invalid', 'Content-Type': 'application/json'},
+                method='POST',
+            )
+            with self.assertRaises(HTTPError) as error:
+                urlopen(blocked, timeout=3)
+            self.assertEqual(error.exception.code, 403)
+            error.exception.read()
+            error.exception.close()
+            self.assertEqual(manager.requests, [])
+
+            allowed = Request(
+                base + '/api/profile',
+                data=b'{"transport":"ble","endpoint":"Akorn-ABC"}',
+                headers={'Origin': base, 'Content-Type': 'application/json', 'Sec-Fetch-Site': 'same-origin'},
+                method='POST',
+            )
+            with urlopen(allowed, timeout=3) as response:
+                result = json.load(response)
+            self.assertEqual(result, {'transport': 'ble', 'connection_generation': 1})
+            self.assertEqual(manager.requests, [('ble', 'Akorn-ABC')])
+            with urlopen(base + '/api/status', timeout=3) as response:
+                switched_status = json.load(response)
+            self.assertEqual(switched_status['source'], 'ble')
+            self.assertEqual(switched_status['connection_generation'], 1)
+            self.assertNotIn('Akorn-ABC', json.dumps(switched_status))
+        finally:
+            httpd.shutdown()
+            httpd.server_close()
+            worker.join(3)
+
+    def test_profile_switch_api_rejects_malformed_body_and_mqtt_or_demo_gateway_has_no_switcher(self):
+        class FakeManager:
+            def current(self):
+                return 'tcp', 0
+
+            def switch(self, transport, endpoint):
+                raise AssertionError('invalid profile must not switch')
+
+        manager = FakeManager()
+        httpd = server(self.snapshot, False, 0, source='tcp', transport_manager=manager)
+        worker = threading.Thread(target=httpd.serve_forever, daemon=True)
+        worker.start()
+        base = f'http://127.0.0.1:{httpd.server_port}'
+        try:
+            invalid = Request(
+                base + '/api/profile', data=b'{"transport":"tcp","endpoint":"8.8.8.8"}',
+                headers={'Origin': base, 'Content-Type': 'application/json'}, method='POST',
+            )
+            with self.assertRaises(HTTPError) as error:
+                urlopen(invalid, timeout=3)
+            self.assertEqual(error.exception.code, 400)
+            error.exception.read()
+            error.exception.close()
+        finally:
+            httpd.shutdown()
+            httpd.server_close()
+            worker.join(3)
+
+        unavailable = server(self.snapshot, True, 0, source='demo')
+        worker = threading.Thread(target=unavailable.serve_forever, daemon=True)
+        worker.start()
+        base = f'http://127.0.0.1:{unavailable.server_port}'
+        try:
+            with urlopen(base + '/api/status', timeout=3) as response:
+                status = json.load(response)
+            self.assertFalse(status['profile_switching_available'])
+            blocked = Request(
+                base + '/api/profile', data=b'{"transport":"tcp","endpoint":"192.168.1.50"}',
+                headers={'Origin': base, 'Content-Type': 'application/json'}, method='POST',
+            )
+            with self.assertRaises(HTTPError) as error:
+                urlopen(blocked, timeout=3)
+            self.assertEqual(error.exception.code, 405)
+            error.exception.read()
+            error.exception.close()
+        finally:
+            unavailable.shutdown()
+            unavailable.server_close()
+            worker.join(3)
 
     def test_status_api_preserves_raw_fan_value_and_timer_unset_marker(self):
         self.snapshot.publish(decode(FRAME, 20))
@@ -291,7 +419,7 @@ class PwaTests(unittest.TestCase):
         self.assertIn("nativeUnit === 'fahrenheit' ? pit?.current_f", tracker)
         self.assertIn("localStorage?.setItem('open-akorn-pit-target-alerts-v1'", script)
         self.assertIn("Notification.permission !== 'granted'", script)
-        self.assertIn("open-akorn-shell-v17", service_worker)
+        self.assertIn("open-akorn-shell-v18", service_worker)
         self.assertIsNone(re.search(r'fetch\([^)]*(command|setTemp|fan|timer)', script, re.IGNORECASE))
 
 

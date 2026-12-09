@@ -25,13 +25,14 @@ function loadWorker(fetchImpl = async () => ({ ok: true })) {
   return { listeners, cacheCalls };
 }
 
-test('install cache contains static shell assets including session history, never telemetry', async () => {
+test('install cache contains the profile-aware static shell, never telemetry', async () => {
   const { listeners, cacheCalls } = loadWorker();
   let installPromise;
   listeners.install({ waitUntil: (promise) => { installPromise = promise; } });
   await installPromise;
-  assert.deepEqual(cacheCalls.opened, ['open-akorn-shell-v17']);
+  assert.deepEqual(cacheCalls.opened, ['open-akorn-shell-v18']);
   assert.ok(cacheCalls.added.includes('/'));
+  assert.ok(cacheCalls.added.includes('/grill-profiles.js'));
   assert.ok(cacheCalls.added.includes('/session-history.js'));
   assert.ok(cacheCalls.added.includes('/probe-target-alerts.js'));
   assert.ok(cacheCalls.added.includes('/chamber-drift-alerts.js'));

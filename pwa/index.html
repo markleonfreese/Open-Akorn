@@ -35,6 +35,30 @@
       <span id="diagnosticsStatus" role="status" aria-live="polite">Addresses and Bluetooth names are excluded.</span>
     </section>
 
+    <section id="grillProfiles" class="grill-profiles" aria-labelledby="grillProfilesHeading" hidden>
+      <h2 id="grillProfilesHeading">Saved grills</h2>
+      <p>Profiles stay in this browser. Saving or selecting one does not connect; Connect closes the previous read-only session first.</p>
+      <label for="savedGrillProfile">Saved profile</label>
+      <select id="savedGrillProfile"><option value="">Choose a saved grill</option></select>
+      <div class="profile-editor">
+        <label for="grillProfileName">Name</label>
+        <input id="grillProfileName" type="text" maxlength="32" autocomplete="off" placeholder="Backyard grill">
+        <label for="grillProfileTransport">Connection</label>
+        <select id="grillProfileTransport">
+          <option value="tcp">Wi-Fi · private IP</option>
+          <option value="ble">Bluetooth · advertised name</option>
+        </select>
+        <label for="grillProfileEndpoint">Private IP or Akorn name</label>
+        <input id="grillProfileEndpoint" type="text" maxlength="64" autocomplete="off" spellcheck="false" placeholder="192.168.1.50">
+      </div>
+      <div class="profile-actions">
+        <button id="saveGrillProfile" type="button">Save profile</button>
+        <button id="connectGrillProfile" class="secondary-button" type="button">Connect to selected grill</button>
+        <button id="forgetGrillProfile" class="secondary-button" type="button">Forget selected</button>
+      </div>
+      <p id="grillProfileStatus" role="status" aria-live="polite">Connect one grill at a time. The gateway accepts explicit private IPs or Akorn-* names only.</p>
+    </section>
+
     <div id="demoBanner" class="demo-banner" hidden>SIMULATION — these values are a fixture, not a grill.</div>
 
     <section class="pit-panel" aria-labelledby="pitLabel">
@@ -169,6 +193,7 @@
     </aside>
     <footer>Local gateway only · no account or cloud · live status is never cached</footer>
   </main>
+  <script src="/grill-profiles.js" defer></script>
   <script src="/session-history.js" defer></script>
   <script src="/probe-target-alerts.js" defer></script>
   <script src="/chamber-drift-alerts.js" defer></script>
