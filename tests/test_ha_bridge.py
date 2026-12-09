@@ -22,6 +22,7 @@ class FakePublishResult:
 class FakeMqttClient:
     def __init__(self):
         self.messages = []
+        self.successful_messages = []
         self.results = []
         self.lock = threading.Lock()
         self.will = None
@@ -50,6 +51,7 @@ class FakeMqttClient:
                 result = FakePublishResult(rc=1)
             else:
                 result = FakePublishResult()
+                self.successful_messages.append((topic, payload, qos, retain))
             self.results.append(result)
         return result
 
@@ -165,6 +167,25 @@ class HomeAssistantMqttBridgeTests(unittest.TestCase):
                     if message[0].startswith("homeassistant/")
                 ]
                 self.assertGreater(len(discovery_attempts), 12)
+                self.assertTrue(bridge.connected.is_set())
+                self.assertTrue(bridge.discovery_ready.is_set())
+            finally:
+                bridge.stop()
+        self.assertEqual(self.client.connected_to, ("localhost", 1883, 30))
+        self.assertIn("retrying on the next interval", output.getvalue())
+
+    def test_transient_state_publish_failure_retries_a_fresh_snapshot(self):
+        bridge = self.bridge()
+        output = io.StringIO()
+        with redirect_stdout(output):
+            bridge.start("localhost")
+            try:
+                self.assertTrue(await_condition(lambda: bridge.discovery_ready.is_set()))
+                self.client.failed_publications_remaining = 1
+                self.assertTrue(await_condition(lambda: any(
+                    message[0] == f"{self.adapter.base}/state/pit_current"
+                    for message in self.client.successful_messages
+                )))
                 self.assertTrue(bridge.connected.is_set())
                 self.assertTrue(bridge.discovery_ready.is_set())
             finally:
