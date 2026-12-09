@@ -9,9 +9,10 @@ object ReadOnlyResumePolicy {
         currentProcessId: String,
         savedBootCount: Int?,
         currentBootCount: Int,
+        savedActivitySession: Boolean = false,
     ): Boolean = resumeIntent &&
         connection?.isValid() == true &&
-        savedProcessId != currentProcessId &&
+        (savedProcessId != currentProcessId || savedActivitySession) &&
         savedBootCount != null &&
         savedBootCount >= 0 &&
         savedBootCount == currentBootCount

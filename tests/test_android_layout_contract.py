@@ -193,10 +193,21 @@ class AndroidLayoutContractTests(unittest.TestCase):
         self.assertIn('clearReadOnlyResumeIntent()', activity)
         self.assertIn('preserveReadOnlyResumeIntent = reconnectWhenForeground', activity)
         self.assertIn('connection?.isValid() == true &&', policy)
-        self.assertIn('savedProcessId != currentProcessId &&', policy)
+        self.assertIn('(savedProcessId != currentProcessId || savedActivitySession) &&', policy)
+        self.assertIn('savedActivitySession = savedInstanceState?.getBoolean(ACTIVITY_SESSION_STATE_KEY) == true', activity)
         self.assertIn('savedBootCount == currentBootCount', policy)
         self.assertIn('last live session reconnects', monitoring_detail)
         self.assertIn('disconnect to stop and clear auto-resume', monitoring_detail)
+
+    def test_android_activity_recreation_releases_old_transport_and_preserves_resume_intent(self):
+        activity = (ROOT / 'android/app/src/main/java/com/openakorn/app/MainActivity.kt').read_text()
+        destroy = re.search(r'override fun onDestroy\(\) \{(?P<body>.*?)\n    \}', activity, re.DOTALL)
+        save_state = re.search(r'override fun onSaveInstanceState\(outState: Bundle\) \{(?P<body>.*?)\n    \}', activity, re.DOTALL)
+        self.assertIsNotNone(destroy)
+        self.assertIsNotNone(save_state)
+        self.assertIn('releaseCurrentTransport(preserveReadOnlyResumeIntent = retainIntent)', destroy.group('body'))
+        self.assertIn('ACTIVITY_SESSION_STATE_KEY', save_state.group('body'))
+        self.assertIn('stopTransportOnly()', activity)
 
     def test_android_session_csv_export_uses_a_user_chosen_document(self):
         activity = (ROOT / 'android/app/src/main/java/com/openakorn/app/MainActivity.kt').read_text()

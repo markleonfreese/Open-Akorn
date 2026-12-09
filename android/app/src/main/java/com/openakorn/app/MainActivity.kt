@@ -276,6 +276,7 @@ class MainActivity : Activity() {
             currentProcessId = PROCESS_INSTANCE_ID,
             savedBootCount = localPreferences.getInt(RESUME_BOOT_COUNT_KEY, -1).takeIf { it >= 0 },
             currentBootCount = currentBootCount(),
+            savedActivitySession = savedInstanceState?.getBoolean(ACTIVITY_SESSION_STATE_KEY) == true,
         )
         probeTargetAlertsEnabled = localPreferences.getBoolean("probe_target_alerts_v1", false)
         pitTargetAlertsEnabled = localPreferences.getBoolean("pit_target_alerts_v1", false)
@@ -353,6 +354,11 @@ class MainActivity : Activity() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         outState.putString(PROCESS_INSTANCE_STATE_KEY, PROCESS_INSTANCE_ID)
+        outState.putBoolean(
+            ACTIVITY_SESSION_STATE_KEY,
+            localPreferences.getBoolean(RESUME_READ_ONLY_SESSION_KEY, false) &&
+                BackgroundMonitoringPolicy.shouldRetainConnection(monitoringServiceStarted, activeSource),
+        )
         super.onSaveInstanceState(outState)
     }
 
@@ -366,6 +372,12 @@ class MainActivity : Activity() {
 
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)
+        val hasActiveSession = activeSource != "none"
+        val retainIntent = !isFinishing &&
+            BackgroundMonitoringPolicy.shouldRetainConnection(monitoringServiceStarted, activeSource)
+        if (hasActiveSession && (isFinishing || retainIntent)) {
+            releaseCurrentTransport(preserveReadOnlyResumeIntent = retainIntent)
+        }
         super.onDestroy()
     }
 
@@ -1292,6 +1304,12 @@ class MainActivity : Activity() {
         activeSource == "ble" && bleGatt === gatt && sessionGate.isCurrent(bleSession)
 
     private fun stopCurrentTransport(message: String, preserveReadOnlyResumeIntent: Boolean = false) {
+        releaseCurrentTransport(preserveReadOnlyResumeIntent)
+        showDetail(message)
+        render()
+    }
+
+    private fun releaseCurrentTransport(preserveReadOnlyResumeIntent: Boolean) {
         if (!preserveReadOnlyResumeIntent) clearReadOnlyResumeIntent()
         stopTransportOnly()
         bleAutoReconnectAttempts = 0
@@ -1299,8 +1317,6 @@ class MainActivity : Activity() {
         val previous = activeSource
         activeSource = "none"
         store.disconnect(previous, demo = previous == "demo")
-        showDetail(message)
-        render()
     }
 
     private fun markReadOnlyResumeIntent() {
@@ -2013,6 +2029,7 @@ class MainActivity : Activity() {
         private const val RESUME_READ_ONLY_SESSION_KEY = "resume_read_only_session_v1"
         private const val RESUME_BOOT_COUNT_KEY = "resume_read_only_session_boot_count_v1"
         private const val PROCESS_INSTANCE_STATE_KEY = "process_instance_id_v1"
+        private const val ACTIVITY_SESSION_STATE_KEY = "activity_session_state_v1"
         private val PROCESS_INSTANCE_ID = UUID.randomUUID().toString()
         private const val BLE_PERMISSION_REQUEST = 4801
         private const val NOTIFICATION_PERMISSION_REQUEST = 4802

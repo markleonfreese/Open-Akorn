@@ -24,4 +24,41 @@ class ReadOnlyResumePolicyTest {
         assertFalse(ReadOnlyResumePolicy.shouldResume(true, savedBle, "old-process", "new-process", null, 17))
         assertFalse(ReadOnlyResumePolicy.shouldResume(true, savedBle, "old-process", "new-process", -1, -1))
     }
+
+    @Test
+    fun `resumes a previously live session after activity recreation in the same process`() {
+        assertTrue(
+            ReadOnlyResumePolicy.shouldResume(
+                resumeIntent = true,
+                connection = savedBle,
+                savedProcessId = "same-process",
+                currentProcessId = "same-process",
+                savedBootCount = 17,
+                currentBootCount = 17,
+                savedActivitySession = true,
+            ),
+        )
+        assertFalse(
+            ReadOnlyResumePolicy.shouldResume(
+                resumeIntent = false,
+                connection = savedBle,
+                savedProcessId = "same-process",
+                currentProcessId = "same-process",
+                savedBootCount = 17,
+                currentBootCount = 17,
+                savedActivitySession = true,
+            ),
+        )
+        assertFalse(
+            ReadOnlyResumePolicy.shouldResume(
+                resumeIntent = true,
+                connection = savedBle,
+                savedProcessId = "same-process",
+                currentProcessId = "same-process",
+                savedBootCount = 16,
+                currentBootCount = 17,
+                savedActivitySession = true,
+            ),
+        )
+    }
 }
