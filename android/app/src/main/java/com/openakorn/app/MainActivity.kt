@@ -88,6 +88,18 @@ class MainActivity : Activity() {
     private lateinit var nativeUnitText: TextView
     private lateinit var cookTimerText: TextView
     private lateinit var temperatureGraph: TemperatureGraphView
+    private lateinit var openLidSimulationCard: View
+    private lateinit var openLidSimulationStatus: TextView
+    private lateinit var openLidRunSimulationButton: Button
+    private lateinit var openLidUnknownAckButton: Button
+    private lateinit var openLidOperatorOverrideButton: Button
+    private lateinit var openLidLinkLossButton: Button
+    private val openLidSimulation = OpenLidModeSimulation()
+    private var openLidCycleRunnable: Runnable? = null
+    private var openLidCycleTemperatures: List<Double> = emptyList()
+    private var openLidCycleAcknowledged = true
+    private var openLidSimulationGeneration = 0
+    private var demoBaselineReading: TelemetryReading? = null
     private val cookTimer = LocalCookTimer()
     private val temperatureHistory = TemperatureHistory()
     private var timerFinishAnnounced = false
@@ -290,6 +302,11 @@ class MainActivity : Activity() {
         findViewById<Button>(R.id.testChamberAlertButton).setOnClickListener { sendChamberAlertTest() }
         findViewById<Button>(R.id.demoButton).setOnClickListener { startDemo() }
         findViewById<Button>(R.id.demoSettingsButton).setOnClickListener { promptDemoScenario() }
+        openLidRunSimulationButton.setOnClickListener { startOpenLidDemoCycle(acknowledged = true) }
+        openLidUnknownAckButton.setOnClickListener { startOpenLidDemoCycle(acknowledged = false) }
+        openLidOperatorOverrideButton.setOnClickListener { simulateOpenLidOperatorOverride() }
+        openLidLinkLossButton.setOnClickListener { simulateOpenLidLinkLoss() }
+        findViewById<Button>(R.id.openLidResetButton).setOnClickListener { resetOpenLidDemo() }
         findViewById<Button>(R.id.disconnectButton).setOnClickListener { stopCurrentTransport("Disconnected.") }
         findViewById<Button>(R.id.exportDiagnosticsButton).setOnClickListener { shareSanitisedDiagnostics() }
         findViewById<Button>(R.id.quickReconnectButton).setOnClickListener {
@@ -425,6 +442,12 @@ class MainActivity : Activity() {
         controllerTimerStatusText = findViewById(R.id.controllerTimerStatusText)
         nativeUnitText = findViewById(R.id.nativeUnitText)
         cookTimerText = findViewById(R.id.cookTimerText)
+        openLidSimulationCard = findViewById(R.id.openLidSimulationCard)
+        openLidSimulationStatus = findViewById(R.id.openLidSimulationStatus)
+        openLidRunSimulationButton = findViewById(R.id.openLidRunSimulationButton)
+        openLidUnknownAckButton = findViewById(R.id.openLidUnknownAckButton)
+        openLidOperatorOverrideButton = findViewById(R.id.openLidOperatorOverrideButton)
+        openLidLinkLossButton = findViewById(R.id.openLidLinkLossButton)
         probeTargetAlertsButton = findViewById(R.id.probeTargetAlertsButton)
         pitTargetAlertsButton = findViewById(R.id.pitTargetAlertsButton)
         temperatureGraph = findViewById(R.id.temperatureGraph)
@@ -680,15 +703,203 @@ class MainActivity : Activity() {
         demoReading = scenario?.applyTo(fixture) ?: fixture
         if (connectionFailure) {
             demoReading = null
+            demoBaselineReading = null
             store.disconnect("demo", demo = true)
             showDetail(getString(R.string.demo_connection_failed))
             render()
             return
         }
+        demoBaselineReading = demoReading
         handler.removeCallbacks(demoTick)
         handler.post(demoTick)
         showDetail("SIMULATION — shared protocol fixture; no grill is connected.")
         render()
+    }
+
+    private fun startOpenLidDemoCycle(acknowledged: Boolean) {
+        if (activeSource != "demo") return
+        cancelOpenLidDemoSequence(resetState = true)
+        val baseline = demoReading ?: run {
+            openLidSimulationStatus.setText(R.string.open_lid_unknown_status)
+            renderOpenLidSimulationControls()
+            return
+        }
+        val startingTemperature = baseline.pit.currentC ?: run {
+            openLidSimulationStatus.setText(R.string.open_lid_unknown_status)
+            renderOpenLidSimulationControls()
+            return
+        }
+        val state = openLidSimulation.begin(
+            previousFanMode = baseline.fanMode,
+            previousFanPercent = baseline.fanPercent,
+            profileKey = "demo",
+            unit = baseline.nativeUnit,
+            targetC = baseline.pit.targetC,
+            alarmActive = baseline.alarm == true,
+        )
+        if (state != OpenLidSimulationState.WATCHING) {
+            renderOpenLidSimulationStatus()
+            renderOpenLidSimulationControls()
+            return
+        }
+
+        openLidCycleAcknowledged = acknowledged
+        openLidCycleTemperatures = listOf(
+            startingTemperature,
+            startingTemperature - 1.0,
+            startingTemperature - 2.0,
+            startingTemperature - 3.0,
+            startingTemperature - 4.0,
+            startingTemperature - 3.0,
+            startingTemperature - 2.0,
+            startingTemperature - 1.0,
+        )
+        openLidSimulationStatus.text = getString(
+            R.string.open_lid_watch_status,
+            getString(R.string.fan_auto_reported),
+        )
+        renderOpenLidSimulationControls()
+        playOpenLidDemoSample(0)
+    }
+
+    private fun playOpenLidDemoSample(index: Int) {
+        if (activeSource != "demo" || index !in openLidCycleTemperatures.indices) return
+        val current = demoReading ?: return
+        val pitC = openLidCycleTemperatures[index]
+        val simulated = DemoScenario.from(current).copy(pitC = pitC).applyTo(current)
+        demoReading = simulated
+        store.publish(simulated, "demo", demo = true, nowMillis = SystemClock.elapsedRealtime())
+        when (openLidSimulation.observe(
+            OpenLidSimulationSample(
+                elapsedMillis = SystemClock.elapsedRealtime(),
+                pitC = pitC,
+                profileKey = "demo",
+                unit = simulated.nativeUnit,
+                targetC = simulated.pit.targetC,
+                fresh = true,
+                connected = true,
+                alarmActive = simulated.alarm == true,
+            ),
+        )) {
+            OpenLidSimulationState.POSSIBLE_OPEN -> {
+                openLidSimulation.requestSimulatedPause()
+                renderOpenLidSimulationStatus()
+                val generation = openLidSimulationGeneration
+                handler.postDelayed({
+                    if (generation == openLidSimulationGeneration && activeSource == "demo" &&
+                        openLidSimulation.state == OpenLidSimulationState.PAUSE_REQUESTED
+                    ) {
+                        openLidSimulation.reportSimulatedPause(openLidCycleAcknowledged)
+                        renderOpenLidSimulationStatus()
+                        renderOpenLidSimulationControls()
+                    }
+                }, OPEN_LID_DEMO_ACK_DELAY_MILLIS)
+            }
+            else -> Unit
+        }
+        renderOpenLidSimulationStatus()
+        renderOpenLidSimulationControls()
+        render()
+
+        if (index + 1 < openLidCycleTemperatures.size && activeSource == "demo" && demoReading != null) {
+            val next = Runnable { playOpenLidDemoSample(index + 1) }
+            openLidCycleRunnable = next
+            handler.postDelayed(next, OPEN_LID_DEMO_SAMPLE_INTERVAL_MILLIS)
+        } else {
+            openLidCycleRunnable = null
+        }
+    }
+
+    private fun simulateOpenLidOperatorOverride() {
+        if (activeSource != "demo" || openLidSimulation.operatorOverride() != OpenLidSimulationState.OVERRIDDEN) return
+        demoReading?.let { current ->
+            demoReading = DemoScenario.from(current).copy(fanMode = "manual", fanPercent = 25).applyTo(current)
+            store.publish(demoReading!!, "demo", demo = true, nowMillis = SystemClock.elapsedRealtime())
+        }
+        renderOpenLidSimulationStatus()
+        renderOpenLidSimulationControls()
+        render()
+    }
+
+    private fun simulateOpenLidLinkLoss() {
+        if (activeSource != "demo") return
+        openLidSimulation.loseConnection()
+        cancelOpenLidDemoSequence(resetState = false)
+        handler.removeCallbacks(demoTick)
+        demoReading = null
+        store.disconnect("demo", demo = true)
+        showDetail(getString(R.string.demo_connection_failed))
+        renderOpenLidSimulationStatus()
+        renderOpenLidSimulationControls()
+        render()
+    }
+
+    private fun resetOpenLidDemo() {
+        cancelOpenLidDemoSequence(resetState = true)
+        demoReading = demoBaselineReading
+        if (activeSource == "demo" && demoReading != null) {
+            store.publish(demoReading!!, "demo", demo = true, nowMillis = SystemClock.elapsedRealtime())
+            handler.removeCallbacks(demoTick)
+            handler.post(demoTick)
+        }
+        openLidSimulationStatus.setText(R.string.open_lid_reset_status)
+        renderOpenLidSimulationControls()
+        render()
+    }
+
+    private fun cancelOpenLidDemoSequence(resetState: Boolean) {
+        openLidSimulationGeneration += 1
+        openLidCycleRunnable?.let(handler::removeCallbacks)
+        openLidCycleRunnable = null
+        openLidCycleTemperatures = emptyList()
+        if (resetState) openLidSimulation.reset()
+    }
+
+    private fun renderOpenLidSimulationStatus() {
+        openLidSimulationStatus.setText(
+            when (openLidSimulation.state) {
+                OpenLidSimulationState.IDLE -> R.string.open_lid_simulation_idle
+                OpenLidSimulationState.WATCHING -> R.string.open_lid_watch_status
+                OpenLidSimulationState.POSSIBLE_OPEN, OpenLidSimulationState.PAUSE_REQUESTED ->
+                    R.string.open_lid_possible_open
+                OpenLidSimulationState.PAUSE_CONFIRMED -> R.string.open_lid_pause_confirmed
+                OpenLidSimulationState.PAUSE_UNKNOWN -> R.string.open_lid_pause_unknown
+                OpenLidSimulationState.RESTORED -> R.string.open_lid_restored
+                OpenLidSimulationState.NOT_ELIGIBLE -> R.string.open_lid_not_eligible
+                OpenLidSimulationState.UNKNOWN -> R.string.open_lid_unknown_status
+                OpenLidSimulationState.OVERRIDDEN -> R.string.open_lid_operator_override_status
+                OpenLidSimulationState.LINK_LOST -> R.string.open_lid_link_loss_status
+                OpenLidSimulationState.ALARM_ACTIVE -> R.string.open_lid_alarm_status
+            },
+        )
+        if (openLidSimulation.state == OpenLidSimulationState.WATCHING) {
+            openLidSimulationStatus.text = getString(
+                R.string.open_lid_watch_status,
+                getString(R.string.fan_auto_reported),
+            )
+        } else if (openLidSimulation.state == OpenLidSimulationState.RESTORED) {
+            openLidSimulationStatus.text = getString(
+                R.string.open_lid_restored,
+                openLidSimulation.previousFanMode ?: getString(R.string.unknown),
+            )
+        }
+    }
+
+    private fun renderOpenLidSimulationControls() {
+        val state = openLidSimulation.state
+        openLidRunSimulationButton.isEnabled = activeSource == "demo" && demoReading != null
+        openLidUnknownAckButton.isEnabled = activeSource == "demo" && demoReading != null
+        openLidOperatorOverrideButton.isEnabled = state in setOf(
+            OpenLidSimulationState.PAUSE_CONFIRMED,
+            OpenLidSimulationState.PAUSE_UNKNOWN,
+        )
+        openLidLinkLossButton.isEnabled = state in setOf(
+            OpenLidSimulationState.WATCHING,
+            OpenLidSimulationState.POSSIBLE_OPEN,
+            OpenLidSimulationState.PAUSE_REQUESTED,
+            OpenLidSimulationState.PAUSE_CONFIRMED,
+            OpenLidSimulationState.PAUSE_UNKNOWN,
+        )
     }
 
     private fun startTcpFromInput() {
@@ -1284,6 +1495,7 @@ class MainActivity : Activity() {
     }
 
     private fun stopTransportOnly() {
+        cancelOpenLidDemoSequence(resetState = true)
         cancelBleAutoReconnect()
         sessionGate.invalidate()
         probeTargetAlertTracker.reset()
@@ -1435,6 +1647,9 @@ class MainActivity : Activity() {
         )
         renderCookTimer()
         val snapshot = store.snapshot(SystemClock.elapsedRealtime())
+        openLidSimulationCard.visibility = if (snapshot.demo) View.VISIBLE else View.GONE
+        renderOpenLidSimulationStatus()
+        renderOpenLidSimulationControls()
         findViewById<Button>(R.id.quickReconnectButton).isEnabled =
             lastConnectionTransport != null && snapshot.state !in setOf(LinkState.CONNECTING, LinkState.LIVE)
         renderProbeTargetAlertControl()
@@ -2049,5 +2264,7 @@ class MainActivity : Activity() {
         private const val BLE_DISCOVERY_TIMEOUT_MS = 8_000L
         private const val BLE_CONNECT_TIMEOUT_MS = 15_000L
         private const val BACKGROUND_RENDER_INTERVAL_MS = 2_000L
+        private const val OPEN_LID_DEMO_SAMPLE_INTERVAL_MILLIS = 1_000L
+        private const val OPEN_LID_DEMO_ACK_DELAY_MILLIS = 350L
     }
 }

@@ -168,6 +168,25 @@
     <string name="demo_connection_failed">SIMULATION — connection unavailable; no telemetry received.</string>
     <string name="demo_fixture_unavailable">The bundled demo fixture could not be read.</string>
     <string name="run_simulation">Run simulation</string>
+    <string name="open_lid_simulation_title">Open Lid Mode · simulation only</string>
+    <string name="open_lid_simulation_idle">No simulated event. Configure the simulated fan report as Auto to run a cycle.</string>
+    <string name="open_lid_simulation_help">Synthetic trend only: a 3°C fall across three fresh samples suggests a possible opening; three distinct rises simulate handback. These candidate rules are not validated for cooking. No grill commands are sent.</string>
+    <string name="open_lid_run_simulation">Run simulated opening and recovery</string>
+    <string name="open_lid_unknown_ack_simulation">Run with unknown pause acknowledgement</string>
+    <string name="open_lid_operator_override">Simulate operator fan change</string>
+    <string name="open_lid_link_loss">Simulate connection loss</string>
+    <string name="open_lid_reset_simulation">Reset simulation</string>
+    <string name="open_lid_not_eligible">Not started: simulation requires a reported Auto fan mode, target and no active alarm.</string>
+    <string name="open_lid_watch_status">Watching synthetic samples. Previous fan report: %1$s.</string>
+    <string name="open_lid_possible_open">Possible lid opening. Simulated pause request sent to the mock only.</string>
+    <string name="open_lid_pause_confirmed">Possible opening · simulated pause acknowledged. No controller was contacted.</string>
+    <string name="open_lid_pause_unknown">Possible opening · pause acknowledgement unknown; simulated automatic handback is blocked.</string>
+    <string name="open_lid_restored">Possible closure from rising temperature. Simulated handback to previous fan report: %1$s. Not a live command.</string>
+    <string name="open_lid_operator_override_status">Operator changed the simulated fan report. Automatic handback is cancelled.</string>
+    <string name="open_lid_link_loss_status">Connection lost in simulation. Fan state is unknown; no automatic handback is attempted.</string>
+    <string name="open_lid_unknown_status">Sample became stale, invalid or changed context. Simulated fan state is unknown; no handback.</string>
+    <string name="open_lid_alarm_status">An alarm is active in the simulation. It remains independent; Open Lid Mode is blocked.</string>
+    <string name="open_lid_reset_status">Simulation reset. No fan command was sent.</string>
     <string-array name="demo_unit_options">
         <item>Fahrenheit</item>
         <item>Celsius</item>

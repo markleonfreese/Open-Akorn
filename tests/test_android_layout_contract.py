@@ -374,6 +374,20 @@ class AndroidLayoutContractTests(unittest.TestCase):
         protocol = (ROOT / 'monitor.py').read_text()
         self.assertIn('alarm=None', protocol)
 
+    def test_open_lid_controls_are_simulator_only_and_fail_closed(self):
+        layout = parse(RES / 'layout' / 'monitor_dashboard.xml')
+        card = next(node for node in layout.iter() if node.attrib.get(ANDROID + 'id') == '@+id/openLidSimulationCard')
+        self.assertEqual(card.attrib.get(ANDROID + 'visibility'), 'gone')
+        activity = (ROOT / 'android/app/src/main/java/com/openakorn/app/MainActivity.kt').read_text()
+        self.assertIn('openLidSimulationCard.visibility = if (snapshot.demo) View.VISIBLE else View.GONE', activity)
+        self.assertIn('OpenLidSimulationSample(', activity)
+        self.assertIn('openLidSimulation.reportSimulatedPause(openLidCycleAcknowledged)', activity)
+        self.assertIn('openLidSimulation.loseConnection()', activity)
+        model = (ROOT / 'android/app/src/main/java/com/openakorn/app/OpenLidModeSimulation.kt').read_text()
+        self.assertIn('previousFanMode != "auto"', model)
+        self.assertIn('OpenLidSimulationState.UNKNOWN', model)
+        self.assertNotRegex(model, r'writeCharacteristic|writeDescriptor|connectGatt|TcpMonitor')
+
     def test_pwa_narrow_header_keeps_install_action_and_brand_on_one_line(self):
         css = (ROOT / 'pwa' / 'styles.css').read_text()
         html = (ROOT / 'pwa' / 'index.html').read_text()
