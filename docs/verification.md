@@ -1,5 +1,11 @@
 # Verification — 28 Nov 2026 AWST
 
+## TCP/BLE implementation review — 9 Dec 2026 AWST
+
+- Re-reviewed the Python and Android read-only transports against the shared fixtures and sanitized 5 Dec owner-phone observations. TCP uses explicit fixed 20-byte frames and rejects the ambiguous community 16-byte profile. BLE validates the observed synthetic 4-byte header plus 20-byte payload and reassembles split notifications without scanning for guessed boundaries. The prior phone report's 24-byte wrappers and split chunks are consistent with this implementation, but the reported payload was not panel-correlated and is not a hardware protocol fixture.
+- The review found no protocol change justified by current evidence. Native-unit/status offsets and timer/fan interpretation remain APK-static-derived; the disputed community profile, alarm meaning and exact firmware behavior remain unresolved. No physical TCP/BLE test or pairing capture was performed in this review.
+- Local verification at PR head `b457628b964ae66b4a3e2b01f8c698ad4c93d6bc`: Python suite 105/105 and Node suites 28/28 passed. Exact-head CI [48217438570](https://github.com/markleonfreese/Open-Akorn/actions/runs/48217438570) passed Python 3.11/3.13, Android unit tests, lint and APK packaging. Android CI is build/synthetic-test evidence only; no Samsung install or grill acceptance.
+
 ## Android background monitoring — 9 Dec 2026 AWST
 
 - Replaced the Activity's unconditional background disconnect for live TCP/BLE with an explicitly user-started Android `connectedDevice` foreground service and ongoing notification. The existing read-only transport remains owned by the active app process; freshness/alert checks continue every two seconds while the Activity is backgrounded to clear data near the five-second stale limit. The notification opens the app; the owner stops the connection using **Disconnect**.
