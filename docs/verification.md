@@ -460,3 +460,9 @@
 
 - The Android dashboard already exposes **Reconnect to selected grill** below the status/diagnostics and above the temperature cards. A source/layout regression now asserts that ordering, the 48dp touch target and the click handler so users can retry from the top of the screen instead of scrolling to connection setup.
 - Focused layout tests pass 23/23; full local Python suite passes 130/130. Exact-head CI [48279205605](https://github.com/markleonfreese/Open-Akorn/actions/runs/48279205605) passed Python 3.11/3.13, Android unit tests, lint and APK packaging at `d64f107dc3366df302a0d2031ef38176c286a4c8`. This verifies source/layout contracts, not the button's rendering or reconnection behavior on the Samsung phone.
+
+## Android BLE status subscription compatibility — 9 Dec 2026
+
+- Android now selects the CCCD value based on the status characteristic's properties: notifications are preferred when available, and indications are accepted when notifications are not. Characteristics with neither property remain disconnected. The subscription writes only the standard CCCD descriptor and adds no characteristic or controller command writes.
+- Added Kotlin coverage for notify, indicate, both, neither and the corresponding descriptor bit values. Python read-only acceptance tests still assert there is no characteristic write, and the full Python suite passes 130/130. Local Android Gradle execution is unavailable on this Mac; exact-head CI is pending.
+- This is a generic BLE compatibility improvement; it does not establish whether the owner's firmware advertises notify, indicate, or both, and no hardware connection was made for this change.

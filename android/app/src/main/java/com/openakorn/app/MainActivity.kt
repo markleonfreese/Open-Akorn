@@ -177,7 +177,7 @@ class MainActivity : Activity() {
         override fun onMtuChanged(gatt: BluetoothGatt, mtu: Int, status: Int) {
             if (!isCurrentGatt(gatt)) return
             if (status != BluetoothGatt.GATT_SUCCESS || mtu < AkornProtocol.MIN_BLE_MTU) {
-                failGatt(gatt, "The controller did not negotiate the packet size needed for status notifications.")
+                failGatt(gatt, "The controller did not negotiate the packet size needed for status updates.")
                 return
             }
             if (!hasBlePermissions()) {
@@ -207,9 +207,10 @@ class MainActivity : Activity() {
                 val service = gatt.getService(serviceUuid)
                 val characteristic = service?.getCharacteristic(statusUuid)
                 val descriptor = characteristic?.getDescriptor(cccdUuid)
-                if (characteristic == null || descriptor == null ||
-                    characteristic.properties and BluetoothGattCharacteristic.PROPERTY_NOTIFY == 0
-                ) {
+                val subscriptionMode = characteristic?.let {
+                    BleStatusSubscription.modeFor(it.properties)
+                }
+                if (characteristic == null || descriptor == null || subscriptionMode == null) {
                     failGatt(gatt, "The expected read-only AKORN status characteristic was not found.")
                     return
                 }
@@ -218,15 +219,15 @@ class MainActivity : Activity() {
                     return
                 }
                 val accepted = if (Build.VERSION.SDK_INT >= 33) {
-                    gatt.writeDescriptor(descriptor, BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE) ==
+                    gatt.writeDescriptor(descriptor, BleStatusSubscription.descriptorValue(subscriptionMode)) ==
                         BluetoothStatusCodes.SUCCESS
                 } else {
                     @Suppress("DEPRECATION")
-                    descriptor.value = BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
+                    descriptor.value = BleStatusSubscription.descriptorValue(subscriptionMode)
                     @Suppress("DEPRECATION")
                     gatt.writeDescriptor(descriptor)
                 }
-                if (!accepted) failGatt(gatt, "Could not enable read-only status notifications.")
+                if (!accepted) failGatt(gatt, "Could not enable read-only status updates.")
             } catch (_: SecurityException) {
                 failGatt(gatt, "Bluetooth permission was revoked.")
             }
@@ -235,7 +236,7 @@ class MainActivity : Activity() {
         override fun onDescriptorWrite(gatt: BluetoothGatt, descriptor: BluetoothGattDescriptor, status: Int) {
             if (!isCurrentGatt(gatt)) return
             if (descriptor.uuid == cccdUuid && status != BluetoothGatt.GATT_SUCCESS) {
-                failGatt(gatt, "Could not enable read-only status notifications.")
+                failGatt(gatt, "Could not enable read-only status updates.")
             } else if (descriptor.uuid == cccdUuid) {
                 handler.post {
                     if (isCurrentGatt(gatt)) showDetail("Subscribed to status only. Waiting for a fresh reading…")

@@ -113,7 +113,7 @@ On Windows, use `py -3` in place of `python3`. This calls Bleak's documented asy
 python3 monitor.py --ble-name 'Akorn-EXACT-NAME'
 ```
 
-Replace the example with the exact name observed. This subscribes to status notifications only; it does not provision or send grill commands. The Python monitor retries the exact named read-only subscription after disconnection; stop the process with Ctrl+C to cancel retries. No physical BLE session has been verified.
+Replace the example with the exact name observed. This subscribes to status notifications or indications only; it does not provision or send grill commands. The Python monitor retries the exact named read-only subscription after disconnection; stop the process with Ctrl+C to cancel retries. No physical Python BLE session has been verified.
 
 ## 5. Cold-grill checklist and results
 

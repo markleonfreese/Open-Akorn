@@ -17,7 +17,8 @@ class TransportWriteSafetyTests(unittest.TestCase):
         source_root = ROOT / 'android/app/src/main/java'
         sources = '\n'.join(path.read_text() for path in source_root.rglob('*.kt'))
         self.assertNotRegex(sources, r'\.writeCharacteristic\s*\(')
-        self.assertIn('writeDescriptor(descriptor, BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE)', sources)
+        self.assertIn('writeDescriptor(descriptor, BleStatusSubscription.descriptorValue(subscriptionMode))', sources)
+        self.assertIn('BluetoothGattCharacteristic.PROPERTY_INDICATE', sources)
         self.assertIn('descriptor.uuid == cccdUuid', sources)
 
     def test_tcp_and_python_ble_clients_have_no_controller_output_calls(self):
