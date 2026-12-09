@@ -28,6 +28,21 @@ class TransportWriteSafetyTests(unittest.TestCase):
         python_source = (ROOT / 'monitor.py').read_text()
         self.assertNotRegex(python_source, r'\b(?:write_gatt_char|write_gatt_descriptor|sendall)\s*\(')
 
+    def test_android_recovers_silent_ble_stalls_via_bounded_read_only_reconnect(self):
+        activity = (ROOT / 'android/app/src/main/java/com/openakorn/app/MainActivity.kt').read_text()
+        render_tick = activity.split('private val renderTick = object : Runnable {', 1)[1].split(
+            'private val demoTick', 1,
+        )[0]
+        self.assertIn('BleReconnectPolicy.shouldReconnectForStaleStatus(', render_tick)
+        self.assertIn('store.snapshot(SystemClock.elapsedRealtime()).state', render_tick)
+        self.assertIn('errorCode = "ble-status-stale"', render_tick)
+        self.assertIn('retryable = true', render_tick)
+
+        policy = (ROOT / 'android/app/src/main/java/com/openakorn/app/BleReconnectPolicy.kt').read_text()
+        self.assertIn('fun shouldReconnectForStaleStatus(', policy)
+        self.assertIn('source == "ble" && state == LinkState.STALE && hasGatt && monitoringServiceStarted', policy)
+        self.assertIn('BleReconnectPolicy.delayMillis(retryNumber)', activity)
+
 
 class ProtocolFixtureTests(unittest.TestCase):
     def test_snapshot_exposes_timezone_aware_last_seen_and_keeps_it_after_disconnect(self):
