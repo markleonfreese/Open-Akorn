@@ -3,7 +3,7 @@
 ## Persistent rejected-frame diagnosis — 9 Dec 2026 AWST
 
 - Android and the Python gateway now retain the last sanitized rejected-frame code separately from the current transport error. A later good reading clears `last_error_code` while preserving `last_rejected_frame_code`; starting a new PWA profile resets its counter and code. Android and PWA share the field in the copied diagnostics, so a report with rejected frames no longer loses the rejection reason after recovery.
-- Added Kotlin and Python recovery/reset coverage and a PWA diagnostics contract check. Local Python suite passed 124 tests; Node suite passed 13 tests; Python compileall, PWA JavaScript syntax, and `git diff --check` passed. Android unit execution still requires PR CI because this Mac lacks the Android SDK. No physical transport behavior was exercised.
+- Added Kotlin and Python recovery/reset coverage and a PWA diagnostics contract check. Local Python suite passed 124 tests; Node suite passed 13 tests; Python compileall, PWA JavaScript syntax, and `git diff --check` passed. Source head `78d5654f66741b00af4c46de427c4c6d72479b2a` passed exact-head CI [48265290687](https://github.com/markleonfreese/Open-Akorn/actions/runs/48265290687), including Android unit tests, lint, debug APK packaging, and Python 3.11/3.13 jobs. The initial Android attempt hit a transient Kotlin plugin resolution failure; rerunning the failed job passed. No physical transport behavior was exercised.
 
 ## Official-app controller-code prompt — owner report, 9 Dec 2026 AWST
 
