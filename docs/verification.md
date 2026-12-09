@@ -1,5 +1,11 @@
 # Verification — 28 Nov 2026 AWST
 
+## Exact current Android owner preview — 9 Dec 2026 AWST
+
+- Current PR source head `308270da16eb7e2549efbd5717d63736857f95bf` passed exact-head CI [48309098917](https://github.com/markleonfreese/Open-Akorn/actions/runs/48309098917): Python 3.11/3.13, Android unit tests, lint and debug APK packaging.
+- Downloaded the retained APK artifact and verified the local copy at `/Users/markfreese/Downloads/open-akorn-ci-48309098917/app-debug.apk`: 3,016,314 bytes, SHA-256 `373290c5664a1c5ed8eaf79171d3d99651e6f28d22b1a81364d611950e0769b6`; `unzip -t` reports no compressed-data errors. It is version 0.1.4/code 5 and includes the native-unit whole-degree display fix. CI signing is ephemeral; no installation or Samsung runtime behavior is claimed.
+- Current local verification: Python 135/135 and Node 37/37. The owner's reported 200°F target precision and screen-switch BLE recovery remain for a supervised cold/empty-grill phone retest; use the exact preview and checklist in [owner-quickstart.md](owner-quickstart.md). No controller writes or physical acceptance are implied.
+
 ## MQTT transient publish recovery — 9 Dec 2026 AWST
 
 - Paho's broker connection callback previously published discovery synchronously and cleared the bridge's connected flag on an immediate PUBLISH failure. If that failure did not produce a broker disconnect callback, retained discovery and telemetry could remain stopped until another connection event. Discovery now runs on the publisher worker and retries the full retained set on the next interval; failed state batches retry using a fresh monitor snapshot. The connected state follows broker connect/disconnect callbacks, and no grill transport or write path changed.
