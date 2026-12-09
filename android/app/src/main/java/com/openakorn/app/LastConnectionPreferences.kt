@@ -2,7 +2,7 @@ package com.openakorn.app
 
 import android.content.SharedPreferences
 
-/** Remembers only the last explicitly entered endpoint so reconnect stays one tap after process death. */
+/** Remembers the last explicit endpoint; resume intent is tracked separately after a live session. */
 data class LastConnection(
     val transport: GrillProfileTransport,
     val endpoint: String,

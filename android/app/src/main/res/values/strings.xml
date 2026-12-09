@@ -6,7 +6,7 @@
     <string name="background_monitoring_channel_description">Shows when read-only grill monitoring continues in the background.</string>
     <string name="background_monitoring_title">Open-Akorn monitoring</string>
     <string name="background_monitoring_body">Read-only grill monitoring is active. Tap to return to Open-Akorn.</string>
-    <string name="background_monitoring_detail">Read-only monitoring continues in the background. Return to Open-Akorn and tap Disconnect to stop it.</string>
+    <string name="background_monitoring_detail">Read-only monitoring continues in the background. If Android stops the app, the last live session reconnects when Open-Akorn opens again. Tap Disconnect to stop and clear auto-resume.</string>
     <string name="diagnostics_chooser">Share sanitised diagnostics</string>
     <string name="diagnostics_subject">Open-Akorn connection diagnostics</string>
     <string name="tcp_connection_lost_retrying">TCP status stopped. Retrying the read-only connection in %1$d seconds…</string>

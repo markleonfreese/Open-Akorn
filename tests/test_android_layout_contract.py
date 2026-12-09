@@ -157,7 +157,7 @@ class AndroidLayoutContractTests(unittest.TestCase):
         self.assertEqual(ip_field.attrib[ANDROID + 'hint'], '@string/grill_ip_address')
         self.assertIn('192.168.1.50', self.string_values['grill_ip_address'])
 
-    def test_saved_grill_profiles_are_visible_local_only_and_do_not_auto_connect(self):
+    def test_saved_grill_profiles_stay_explicit_and_do_not_connect_when_loaded(self):
         setup = self.panels['connection_setup']
         ids = {
             node.attrib[ANDROID + 'id'].removeprefix('@+id/')
@@ -180,6 +180,23 @@ class AndroidLayoutContractTests(unittest.TestCase):
         manifest = parse(ROOT / 'android/app/src/main/AndroidManifest.xml')
         application = manifest.find('application')
         self.assertEqual(application.attrib[ANDROID + 'allowBackup'], 'false')
+
+    def test_android_resumes_only_a_previously_live_connection_after_process_restart(self):
+        activity = (ROOT / 'android/app/src/main/java/com/openakorn/app/MainActivity.kt').read_text()
+        policy = (ROOT / 'android/app/src/main/java/com/openakorn/app/ReadOnlyResumePolicy.kt').read_text()
+        monitoring_detail = self.string_values['background_monitoring_detail'].lower()
+
+        self.assertIn('ReadOnlyResumePolicy.shouldResume(', activity)
+        self.assertIn('savedProcessId = savedInstanceState?.getString(PROCESS_INSTANCE_STATE_KEY)', activity)
+        self.assertIn('outState.putString(PROCESS_INSTANCE_STATE_KEY, PROCESS_INSTANCE_ID)', activity)
+        self.assertIn('markReadOnlyResumeIntent()', activity)
+        self.assertIn('clearReadOnlyResumeIntent()', activity)
+        self.assertIn('preserveReadOnlyResumeIntent = reconnectWhenForeground', activity)
+        self.assertIn('connection?.isValid() == true &&', policy)
+        self.assertIn('savedProcessId != currentProcessId &&', policy)
+        self.assertIn('savedBootCount == currentBootCount', policy)
+        self.assertIn('last live session reconnects', monitoring_detail)
+        self.assertIn('disconnect to stop and clear auto-resume', monitoring_detail)
 
     def test_android_session_csv_export_uses_a_user_chosen_document(self):
         activity = (ROOT / 'android/app/src/main/java/com/openakorn/app/MainActivity.kt').read_text()

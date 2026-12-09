@@ -24,6 +24,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.provider.Settings
 import android.view.View
 import android.view.ViewGroup
 import android.text.InputType
@@ -120,6 +121,7 @@ class MainActivity : Activity() {
     private var reconnectWhenForeground = false
     private var activityInForeground = false
     private var monitoringServiceStarted = false
+    private var resumeReadOnlySessionOnStart = false
     private var demoReading: TelemetryReading? = null
     private var pendingCookSessionCsv: String? = null
     @Volatile private var activeSource = "none"
@@ -259,13 +261,22 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
         bindViews()
-        lastConnection.load()?.let { previous ->
+        val previousConnection = lastConnection.load()
+        previousConnection?.let { previous ->
             lastConnectionTransport = previous.transport
             when (previous.transport) {
                 GrillProfileTransport.WIFI_TCP -> ipInput.setText(previous.endpoint)
                 GrillProfileTransport.BLUETOOTH -> bleNameInput.setText(previous.endpoint)
             }
         }
+        resumeReadOnlySessionOnStart = ReadOnlyResumePolicy.shouldResume(
+            resumeIntent = localPreferences.getBoolean(RESUME_READ_ONLY_SESSION_KEY, false),
+            connection = previousConnection,
+            savedProcessId = savedInstanceState?.getString(PROCESS_INSTANCE_STATE_KEY),
+            currentProcessId = PROCESS_INSTANCE_ID,
+            savedBootCount = localPreferences.getInt(RESUME_BOOT_COUNT_KEY, -1).takeIf { it >= 0 },
+            currentBootCount = currentBootCount(),
+        )
         probeTargetAlertsEnabled = localPreferences.getBoolean("probe_target_alerts_v1", false)
         pitTargetAlertsEnabled = localPreferences.getBoolean("pit_target_alerts_v1", false)
         probeTargetAlertsButton.setOnClickListener { toggleProbeTargetAlerts() }
@@ -313,6 +324,12 @@ class MainActivity : Activity() {
         if (reconnectWhenForeground) {
             reconnectWhenForeground = false
             handler.post { reconnectSelectedTransport() }
+        } else if (resumeReadOnlySessionOnStart) {
+            resumeReadOnlySessionOnStart = false
+            showDetail("Restoring the last active read-only grill connection…")
+            handler.post {
+                if (activeSource == "none") reconnectSelectedTransport()
+            }
         }
     }
 
@@ -328,9 +345,15 @@ class MainActivity : Activity() {
             stopCurrentTransport(
                 if (reconnectWhenForeground) "The app paused; reconnecting to the selected grill when it returns."
                 else "The app paused and disconnected.",
+                preserveReadOnlyResumeIntent = reconnectWhenForeground,
             )
         }
         super.onStop()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putString(PROCESS_INSTANCE_STATE_KEY, PROCESS_INSTANCE_ID)
+        super.onSaveInstanceState(outState)
     }
 
     private fun reconnectSelectedTransport() {
@@ -625,6 +648,7 @@ class MainActivity : Activity() {
     }
 
     private fun startDemo(scenario: DemoScenario? = null, connectionFailure: Boolean = false) {
+        clearReadOnlyResumeIntent()
         displayConnectionKey = "display_unit_demo"
         stopMonitoringService()
         stopTransportOnly()
@@ -806,6 +830,7 @@ class MainActivity : Activity() {
                     onReading = { reading ->
                         handler.post {
                             if (!stop.get() && activeSource == "tcp" && sessionGate.isCurrent(session)) {
+                                markReadOnlyResumeIntent()
                                 store.publish(reading, "tcp", demo = false, nowMillis = SystemClock.elapsedRealtime())
                                 showDetail("Read-only TCP status • frame 20 bytes • local connection")
                                 render()
@@ -1140,6 +1165,7 @@ class MainActivity : Activity() {
         handler.post {
             if (isCurrentGatt(gatt)) {
                 readings.forEach { reading ->
+                    markReadOnlyResumeIntent()
                     store.publish(reading, "ble", demo = false, nowMillis = SystemClock.elapsedRealtime())
                 }
                 bleAutoReconnectAttempts = 0
@@ -1265,7 +1291,8 @@ class MainActivity : Activity() {
     private fun isCurrentGatt(gatt: BluetoothGatt): Boolean =
         activeSource == "ble" && bleGatt === gatt && sessionGate.isCurrent(bleSession)
 
-    private fun stopCurrentTransport(message: String) {
+    private fun stopCurrentTransport(message: String, preserveReadOnlyResumeIntent: Boolean = false) {
+        if (!preserveReadOnlyResumeIntent) clearReadOnlyResumeIntent()
         stopTransportOnly()
         bleAutoReconnectAttempts = 0
         stopMonitoringService()
@@ -1274,6 +1301,29 @@ class MainActivity : Activity() {
         store.disconnect(previous, demo = previous == "demo")
         showDetail(message)
         render()
+    }
+
+    private fun markReadOnlyResumeIntent() {
+        if (!localPreferences.getBoolean(RESUME_READ_ONLY_SESSION_KEY, false)) {
+            localPreferences.edit()
+                .putBoolean(RESUME_READ_ONLY_SESSION_KEY, true)
+                .putInt(RESUME_BOOT_COUNT_KEY, currentBootCount())
+                .apply()
+        }
+    }
+
+    private fun clearReadOnlyResumeIntent() {
+        localPreferences.edit()
+            .putBoolean(RESUME_READ_ONLY_SESSION_KEY, false)
+            .remove(RESUME_BOOT_COUNT_KEY)
+            .apply()
+        resumeReadOnlySessionOnStart = false
+    }
+
+    private fun currentBootCount(): Int = try {
+        Settings.Global.getInt(contentResolver, Settings.Global.BOOT_COUNT, -1)
+    } catch (_: RuntimeException) {
+        -1
     }
 
     private fun startMonitoringService() {
@@ -1960,6 +2010,10 @@ class MainActivity : Activity() {
     }
 
     companion object {
+        private const val RESUME_READ_ONLY_SESSION_KEY = "resume_read_only_session_v1"
+        private const val RESUME_BOOT_COUNT_KEY = "resume_read_only_session_boot_count_v1"
+        private const val PROCESS_INSTANCE_STATE_KEY = "process_instance_id_v1"
+        private val PROCESS_INSTANCE_ID = UUID.randomUUID().toString()
         private const val BLE_PERMISSION_REQUEST = 4801
         private const val NOTIFICATION_PERMISSION_REQUEST = 4802
         private const val REQUEST_CREATE_SESSION_CSV = 7401
