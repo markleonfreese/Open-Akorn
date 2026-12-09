@@ -1909,6 +1909,7 @@ class MainActivity : Activity() {
             "Controller unit: $nativeUnit",
             "Valid frames: ${snapshot.validFrameCount}",
             "Rejected frames: ${snapshot.rejectedFrameCount}",
+            "Last rejected frame: ${snapshot.lastRejectedFrameCode ?: "none"}",
             "Reconnects: ${snapshot.reconnectCount}",
             "Last error: ${snapshot.lastErrorCode ?: "none"}",
             "Protocol profile: APK 2.0.8-derived 20-byte status; validation static only",

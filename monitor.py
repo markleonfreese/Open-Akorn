@@ -209,6 +209,7 @@ class Snapshot:
         self.rejected_frame_count = 0
         self.reconnect_count = 0
         self.last_error_code = None
+        self.last_rejected_frame_code = None
         self.state = 'waiting'
 
     def publish(self, value, now=None, wall_now=None, count_valid=True):
@@ -229,7 +230,10 @@ class Snapshot:
         if error_code not in ('ambiguous-status-profile', 'invalid-status-frame', 'truncated-status-frame', 'tcp-unavailable', 'tcp-stream-closed', 'ble-unavailable', 'ble-status-stale'):
             error_code = 'unknown-transport-error'
         with self.lock:
-            self.rejected_frame_count += error_code in ('invalid-status-frame', 'truncated-status-frame')
+            is_rejected_frame = error_code in ('ambiguous-status-profile', 'invalid-status-frame', 'truncated-status-frame')
+            self.rejected_frame_count += is_rejected_frame
+            if is_rejected_frame:
+                self.last_rejected_frame_code = error_code
             self.last_error_code = error_code
             self.value = None
             self.state = 'unavailable'
@@ -253,6 +257,7 @@ class Snapshot:
             self.rejected_frame_count = 0
             self.reconnect_count = 0
             self.last_error_code = None
+            self.last_rejected_frame_code = None
             self.state = 'waiting'
 
     def get(self, now=None):
@@ -268,6 +273,7 @@ class Snapshot:
                 rejected_frame_count=self.rejected_frame_count,
                 reconnect_count=self.reconnect_count,
                 last_error_code=self.last_error_code,
+                last_rejected_frame_code=self.last_rejected_frame_code,
                 reading=self.value if state == 'live' else None,
             )
 

@@ -94,6 +94,7 @@ function sanitisedDiagnostics(payload) {
   const sources = ['tcp', 'ble', 'demo', 'none'];
   const nativeUnits = ['celsius', 'fahrenheit'];
   const errors = ['ambiguous-status-profile', 'invalid-status-frame', 'truncated-status-frame', 'tcp-unavailable', 'tcp-stream-closed', 'ble-unavailable', 'ble-status-stale', 'unknown-transport-error'];
+  const rejectedFrameCodes = ['ambiguous-status-profile', 'invalid-status-frame', 'truncated-status-frame'];
   const count = (value) => Number.isSafeInteger(value) && value >= 0 ? value : 'unknown';
   const lastSeen = typeof payload?.last_seen_at === 'string' && Number.isFinite(Date.parse(payload.last_seen_at))
     ? new Date(payload.last_seen_at).toISOString()
@@ -109,6 +110,7 @@ function sanitisedDiagnostics(payload) {
     `Controller unit: ${nativeUnits.includes(payload?.reading?.native_unit) ? payload.reading.native_unit : 'unknown'}`,
     `Valid frames: ${count(payload?.valid_frame_count)}`,
     `Rejected frames: ${count(payload?.rejected_frame_count)}`,
+    `Last rejected frame: ${rejectedFrameCodes.includes(payload?.last_rejected_frame_code) ? payload.last_rejected_frame_code : 'none or unknown'}`,
     `Reconnects: ${count(payload?.reconnect_count)}`,
     `Last error: ${errors.includes(payload?.last_error_code) ? payload.last_error_code : 'none or unknown'}`,
     `Protocol profile: ${payload?.protocol_profile === 'apk-2.0.8-20-byte-status' ? payload.protocol_profile : 'unknown'}`,

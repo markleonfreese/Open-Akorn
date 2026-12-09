@@ -70,6 +70,23 @@ class TelemetryStoreTest {
     }
 
     @Test
+    fun lastRejectedFrameSurvivesAValidReadingAndClearedCurrentError() {
+        val store = TelemetryStore()
+        val reading = AkornProtocol.decodeTcp(
+            AkornProtocol.fromHex("006900e110000045006003e81000100010321100"),
+        )
+        store.connecting("tcp")
+        store.reject("invalid-status-frame")
+        store.publish(reading, "tcp", demo = false, nowMillis = 1_000)
+
+        val snapshot = store.snapshot(1_001)
+        assertEquals(1, snapshot.rejectedFrameCount)
+        assertEquals("invalid-status-frame", snapshot.lastRejectedFrameCode)
+        assertNull(snapshot.lastErrorCode)
+        assertEquals(LinkState.LIVE, snapshot.state)
+    }
+
+    @Test
     fun ambiguousLegacyProfileIsRetainedAsSanitizedDiagnosticAndCountsRejectedFrame() {
         val store = TelemetryStore()
         store.connecting("tcp")

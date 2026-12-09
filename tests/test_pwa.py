@@ -255,6 +255,7 @@ class PwaTests(unittest.TestCase):
         self.assertIn('grill addresses and Bluetooth names are excluded', script)
         self.assertIn('Valid frames: ${count(payload?.valid_frame_count)}', script)
         self.assertIn('Rejected frames: ${count(payload?.rejected_frame_count)}', script)
+        self.assertIn("Last rejected frame: ${rejectedFrameCodes.includes(payload?.last_rejected_frame_code)", script)
         self.assertIn('Reconnects: ${count(payload?.reconnect_count)}', script)
         self.assertIn('Connection: ${sources.includes(payload?.source)', script)
         self.assertNotRegex(script, r'\b(?:ipInput|bleNameInput|BluetoothDevice\.address)\b.*diagnostic')

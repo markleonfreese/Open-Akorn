@@ -1,5 +1,10 @@
 # Verification — 28 Nov 2026 AWST
 
+## Persistent rejected-frame diagnosis — 9 Dec 2026 AWST
+
+- Android and the Python gateway now retain the last sanitized rejected-frame code separately from the current transport error. A later good reading clears `last_error_code` while preserving `last_rejected_frame_code`; starting a new PWA profile resets its counter and code. Android and PWA share the field in the copied diagnostics, so a report with rejected frames no longer loses the rejection reason after recovery.
+- Added Kotlin and Python recovery/reset coverage and a PWA diagnostics contract check. Local Python suite passed 124 tests; Node suite passed 13 tests; Python compileall, PWA JavaScript syntax, and `git diff --check` passed. Android unit execution still requires PR CI because this Mac lacks the Android SDK. No physical transport behavior was exercised.
+
 ## Official-app controller-code prompt — owner report, 9 Dec 2026 AWST
 
 - The owner reports that Char-Griller reaches a pairing step that asks them to enter the code displayed by the Auto-Kamado controller. This confirms the app presents a code-entry flow on the owner's phone; pairing completion, Bluetooth security mode, GATT exchange, Wi-Fi provisioning and server dependence are still unverified.

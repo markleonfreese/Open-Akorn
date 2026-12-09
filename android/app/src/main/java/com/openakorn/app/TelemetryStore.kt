@@ -21,6 +21,7 @@ data class StatusEnvelope(
     val rejectedFrameCount: Int = 0,
     val reconnectCount: Int = 0,
     val lastErrorCode: String? = null,
+    val lastRejectedFrameCode: String? = null,
     val reading: TelemetryReading? = null,
 )
 
@@ -34,6 +35,7 @@ class TelemetryStore(private val freshnessMillis: Long = 5_000L) {
     private var rejectedFrameCount = 0
     private var reconnectCount = 0
     private var lastErrorCode: String? = null
+    private var lastRejectedFrameCode: String? = null
 
     @Synchronized
     fun connecting(source: String, demo: Boolean = false) {
@@ -58,7 +60,11 @@ class TelemetryStore(private val freshnessMillis: Long = 5_000L) {
     @Synchronized
     fun reject(errorCode: String) {
         val safeCode = errorCode.takeIf { it in SAFE_ERROR_CODES } ?: "unknown-transport-error"
-        rejectedFrameCount += if (safeCode in setOf("ambiguous-status-profile", "invalid-status-frame", "truncated-status-frame")) 1 else 0
+        val rejectedFrameCodes = setOf("ambiguous-status-profile", "invalid-status-frame", "truncated-status-frame")
+        if (safeCode in rejectedFrameCodes) {
+            rejectedFrameCount += 1
+            lastRejectedFrameCode = safeCode
+        }
         lastErrorCode = safeCode
         clearReading()
     }
@@ -101,6 +107,7 @@ class TelemetryStore(private val freshnessMillis: Long = 5_000L) {
             rejectedFrameCount = rejectedFrameCount,
             reconnectCount = reconnectCount,
             lastErrorCode = lastErrorCode,
+            lastRejectedFrameCode = lastRejectedFrameCode,
             reading = reading.takeUnless { stale || state != LinkState.LIVE },
         )
     }

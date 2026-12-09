@@ -303,8 +303,15 @@ class MonitorTests(unittest.TestCase):
         self.assertEqual(state.get(109)['rejected_frame_count'], 1)
         self.assertEqual(state.get(109)['reconnect_count'], 1)
         self.assertEqual(state.get(109)['last_error_code'], 'invalid-status-frame')
+        self.assertEqual(state.get(109)['last_rejected_frame_code'], 'invalid-status-frame')
+        state.publish(decode(FRAME, 20), 110)
+        self.assertIsNone(state.get(110)['last_error_code'])
+        self.assertEqual(state.get(110)['last_rejected_frame_code'], 'invalid-status-frame')
+        state.reset_for_profile()
+        self.assertIsNone(state.get(111)['last_rejected_frame_code'])
+        self.assertEqual(state.get(111)['rejected_frame_count'], 0)
         state.disconnect()
-        self.assertEqual(state.get(110)['state'], 'disconnected')
+        self.assertEqual(state.get(112)['state'], 'disconnected')
 
 class TransportTests(unittest.TestCase):
     def test_tcp_fragmentation_coalescing_and_reconnect(self):
