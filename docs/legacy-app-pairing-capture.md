@@ -30,11 +30,27 @@ Android's current debugging guidance describes enabling HCI snoop, restarting Bl
 ## Save and review privately
 
 1. Use **Developer options → Take bug report** and save the resulting archive to a private local folder outside the repository. The bug report contains much more than Bluetooth data; do not share it.
-2. Extract the Bluetooth snoop log locally using the AOSP `btsnooz.py` utility if the archive contains a snoozed log. Follow the extraction steps in the [AOSP debugging guide](https://source.android.com/docs/core/connect/bluetooth/verifying_debugging#debugging-with-bug-reports). Keep both the original archive and extracted log private until review is complete.
-3. Confirm that the extracted snoop contains ACL data packets, not only HCI commands/events. Three earlier owner-provided reports had HCI command/event summaries but no ACL payload records, so they could not establish the pairing write. If this attempt's snoop also has no ACL data, mark it inconclusive and do not repeat pairing just to improve the capture.
-4. Before sharing any derived data, remove or replace pairing code/passkey (including the app's Logcat challenge line), BLE address, serial/device identifiers, SSID/password, IP, tokens, encryption keys and unrelated phone data. Never commit raw packets or captures.
-5. A useful sanitized summary contains: timestamps relative to the attempt; connection and pairing status; advertised name with a placeholder; service and characteristic UUIDs; operation types (read/write/notify); payload lengths; ACL-data presence; and only protocol fields whose secret-free meaning is confirmed. Preserve unknown payload bytes only as synthetic placeholders, not exact raw values.
-6. If a safe sanitized summary is not possible, keep the capture private and share only the visible outcome and error text with identifiers removed.
-7. After the bug report is saved, disable Bluetooth HCI snoop logging and restart Bluetooth.
+2. Extract the bug report's text file locally, obtain the AOSP [`btsnooz.py` utility](https://cs.android.com/android/platform/superproject/%2B/android-latest-release:packages/modules/Bluetooth/system/tools/scripts/btsnooz.py), then run it with a private output file, for example:
+
+   ```sh
+   python3 btsnooz.py "/private/path/to/bugreport.txt" > "/Users/markfreese/Library/Logs/Open-Akorn-Private/btsnoop_hci.log"
+   chmod 600 "/Users/markfreese/Library/Logs/Open-Akorn-Private/btsnoop_hci.log"
+   ```
+
+   Follow the extraction steps in the [AOSP debugging guide](https://source.android.com/docs/core/connect/bluetooth/verifying_debugging#debugging-with-bug-reports). Keep both the original archive and extracted log private until review is complete.
+3. Run the repository's dependency-free, payload-redacting metadata summarizer against the extracted HCI file, using its actual private path:
+
+   ```sh
+   python3 scripts/summarize_btsnoop.py "/private/path/to/btsnoop_hci.log"
+   ```
+
+   It prints relative timing, HCI/ACL counts, ATT operation names, direction, handles, value lengths, SMP pairing/security operation names, and packet-loss indicators. This can distinguish standard Bluetooth SMP pairing traffic from app-level GATT exchanges by metadata alone. It omits packet values, device addresses, and wall-clock timestamps. It supports Android btsnoop HCI UART/H4 captures (datalink 1002). If it rejects the file, keep it private and report the error; do not upload it to an online viewer.
+4. Confirm that the extracted snoop contains ACL data packets, not only HCI commands/events. Three earlier owner-provided reports had HCI command/event summaries but no ACL payload records, so they could not establish the pairing write. If this attempt's snoop also has no ACL data, mark it inconclusive and do not repeat pairing just to improve the capture.
+5. Before sharing any derived data, remove or replace pairing code/passkey (including the app's Logcat challenge line), BLE address, serial/device identifiers, SSID/password, IP, tokens, encryption keys and unrelated phone data. Never commit raw packets or captures.
+6. A useful sanitized summary contains: timestamps relative to the attempt; connection and pairing status; advertised name with a placeholder; service and characteristic UUIDs if confirmed; operation types (read/write/notify); payload lengths; ACL-data presence; and only protocol fields whose secret-free meaning is confirmed. The tool intentionally does not display payload values, so protocol semantics may remain unknown until the values are reviewed separately and privately. Preserve unknown payload bytes only as synthetic placeholders in shared notes.
+7. If a safe sanitized summary is not possible, keep the capture private and share only the visible outcome and error text with identifiers removed.
+8. After the bug report is saved, disable Bluetooth HCI snoop logging and restart Bluetooth.
 
 This is an owner-operated pairing of the official application with the owner's grill, not a bypass or impersonation. No vendor server redirection, TLS interception, credential replay, firmware change, or Open-Akorn control write is included.
+
+The script follows the btsnoop record structure and HCI H4 direction conventions implemented by [Wireshark's btsnoop reader](https://github.com/wireshark/wireshark/blob/master/wiretap/btsnoop.c). It is a metadata aid, not a replacement for private packet review, and an HCI trace cannot prove controller-side effects.

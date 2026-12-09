@@ -7,6 +7,12 @@
 - No pairing was performed and no capture was collected or inspected in this update. The pairing exchange semantics, credential provisioning behavior, and controller state changes remain unverified. Because the APK writes the code to Logcat, a full Android bug report must stay private; never share its raw contents.
 - Source for the workflow: [AOSP Bluetooth debugging](https://source.android.com/docs/core/connect/bluetooth/verifying_debugging) and [Android Developer options](https://developer.android.com/studio/debug/dev-options). HCI snoop may reveal sensitive data; any future analysis must remain local until a sanitized summary is produced.
 
+## Local btsnoop metadata summary — 9 Dec 2026 AWST
+
+- Added `scripts/summarize_btsnoop.py`, a standard-library-only parser for Android btsnoop HCI UART/H4 (datalink 1002). It emits relative timing, command/event/ACL totals, recognized ATT operations, standard SMP pairing/security operation names, direction, attribute handles, value lengths, cumulative packet drops, and truncated-record counts. It omits ATT/SMP values, Bluetooth/device addresses, and wall-clock timestamps.
+- Synthetic unit tests verify metadata parsing, ATT/SMP distinction, direction/handle/value-length reporting, omission of sentinel pairing bytes, malformed/truncated input handling, unsupported datalink rejection, and packet-loss metadata. These tests do not validate the real Samsung capture or establish pairing semantics.
+- Local verification: `python3 -m unittest discover -s tests -v` passed 98 tests; `python3 -m py_compile scripts/summarize_btsnoop.py tests/test_btsnoop_summary.py` and `git diff --check` passed. No phone capture has been collected; the Samsung HCI file and pairing result remain owner actions.
+
 ## Existing OEM-app diagnostics and pairing gap — 9 Dec 2026 AWST
 
 - The Agent Vault 5 Dec handoff records three owner-supplied Samsung bug reports inspected privately. Their Bluetooth snoop summaries contained 6,990 command/event records and no ACL data, so they do not show pairing or GATT write payloads. The same reports' sanitized app-log review recorded a successful BLE connection, local TCP traffic to port 3333 during setup, and GATT notification chunks: 136 timestamped chunks, including 130 complete 24-byte messages and six pairs consistent with notification fragmentation. Exact payloads and device/network identifiers remain private.
