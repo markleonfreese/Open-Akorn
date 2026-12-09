@@ -5,12 +5,12 @@ import display from '../pwa/temperature-display.js';
 const { format } = display;
 
 test('keeps native Fahrenheit integers exact in the live display', () => {
-  assert.equal(format(93.3, 200, 'fahrenheit', 'fahrenheit'), '200.0');
-  assert.equal(format(26.7, 80, 'fahrenheit', 'fahrenheit'), '80.0');
+  assert.equal(format(93.3, 200, 'fahrenheit', 'fahrenheit'), '200');
+  assert.equal(format(26.7, 80, 'fahrenheit', 'fahrenheit'), '80');
 });
 
 test('keeps native Celsius values exact when the dashboard uses Celsius', () => {
-  assert.equal(format(93, 199, 'celsius', 'celsius'), '93.0');
+  assert.equal(format(93, 199, 'celsius', 'celsius'), '93');
 });
 
 test('converts from canonical Celsius when the selected unit differs from native', () => {

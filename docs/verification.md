@@ -505,3 +505,9 @@
 - Isolated Chromium simulation at 320×740 showed the document remained 320px wide with no horizontal overflow; probe cards remained in two 140px columns and visible controls retained 48px height. This checks the simulated PWA layout only, not Android rendering or phone acceptance.
 - Owner-reported background disconnect remains a runtime question. The source starts a connected-device foreground service for live monitoring and retains that session when the Activity stops; Android source/CI cannot establish Samsung battery-policy, notification or process-lifecycle behavior. The owner should retry with the current preview only after preserving/exporting any local session data and considering the CI-signature uninstall warning above.
 - The official-app code-entry pairing capture is still pending. Keep the raw Android bug report and HCI snoop private; no server dependency, pairing payload, provisioning result or controller write is inferred from this build or simulation.
+
+
+## Native-unit temperature labels — 9 Dec 2026
+
+- Android and PWA now render native controller whole-degree values without a trailing decimal (`200 °F`, `93 °C`). Conversions to the other display unit retain one decimal. This avoids suggesting false 0.1-degree precision and matches the integer values in the decoded status frame.
+- Regression checks cover native Fahrenheit/Celsius rendering precision and cross-unit conversion. This is source/test evidence only; the owner's earlier `199.9 °F` observation still needs a retest on the current APK against the panel.

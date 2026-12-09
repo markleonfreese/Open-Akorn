@@ -2252,7 +2252,7 @@ class MainActivity : Activity() {
         nativeUnit: String,
         unit: DisplayUnit,
     ): String {
-        val converted = temperatureForDisplay(
+        val formatted = formatTemperatureForDisplay(
             valueC = if (target) probe.targetC else probe.currentC,
             valueF = if (target) probe.targetF else probe.currentF,
             nativeUnit = nativeUnit,
@@ -2260,7 +2260,7 @@ class MainActivity : Activity() {
         ) ?: return getString(R.string.temperature_missing, unit.suffix)
         return getString(
             R.string.temperature_value,
-            String.format(Locale.getDefault(), "%.1f", converted),
+            formatted,
             unit.suffix,
         )
     }

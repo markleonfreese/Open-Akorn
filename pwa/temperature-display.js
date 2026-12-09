@@ -3,7 +3,7 @@
     const nativeValue = nativeUnit === 'fahrenheit' ? valueF : valueC;
     if (displayUnit === nativeUnit) {
       return typeof nativeValue === 'number' && Number.isFinite(nativeValue)
-        ? nativeValue.toFixed(1)
+        ? nativeValue.toFixed(0)
         : '—';
     }
     if (typeof valueC !== 'number' || !Number.isFinite(valueC)) return '—';
