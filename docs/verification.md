@@ -1,5 +1,11 @@
 # Verification — 28 Nov 2026 AWST
 
+## Simulator and read-only regression check — 9 Dec 2026 AWST
+
+- Audited the Android simulator controls against the project deliverable: configurable pit/probe temperatures, controller-native unit, disconnected probes, alarm state, reported fan/timer/message values, and a forced connection-failure scenario are present. `DemoScenarioTest` and Android layout/source-contract tests cover configuration, sentinels and connection-state affordances. This is synthetic/source evidence, not physical grill validation.
+- Local checks at repository head `8080b549f2887db4dd9e5fbe61cee2280de9ccf0`: `python3 -m unittest discover -s tests -v` — 115 passed; `node --test tests/*.test.cjs tests/*.test.mjs` — 29 passed. Android `./gradlew testDebugUnitTest` could not start because this Mac has no Java runtime.
+- Exact-head PR CI [48243425067](https://github.com/markleonfreese/Open-Akorn/actions/runs/48243425067) passed Python 3.11/3.13, Android unit tests, lint and debug APK packaging on the same source head. No hardware claim follows from these checks; Samsung runtime, physical panel agreement, exact firmware semantics and provisioning remain pending.
+
 ## Regional support and vendor-server evidence refresh — 9 Dec 2026 AWST
 
 - Rechecked Char-Griller's official app announcement: it continues to state that Australia/New Zealand app support remains “for the time being” while US mobile service is discontinued. This is a support statement, not a live endpoint test.
