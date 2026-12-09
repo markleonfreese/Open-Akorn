@@ -445,3 +445,9 @@
 - Read-only host inspection found Homebrew OpenJDK 21 and `sdkmanager`; the configured Android SDK root has no installed packages. No `adb`, emulator executable, AVD or system image is installed. The SDK package catalog lists emulator, platform-tools and Google APIs ARM64 images for Android 34–36. No package was installed and no license was accepted.
 - Emulator execution could inspect APK launch/UI/permissions and non-invasive Logcat/network attempts, but cannot validate the physical Auto-Kamado, its BLE pairing acceptance, Wi-Fi provisioning or command behavior. Static APK review remains the only APK runtime-independent evidence; no vendor endpoint contract is known. Dynamic inspection must not use TLS interception, DNS redirection, trust-store changes or credential replay.
 - Next step requires owner-specific authorization to download/install SDK packages and accept the Android SDK license. No emulator execution, APK modification or vendor-server emulation was performed.
+
+## Android preview 0.1.4 — 9 Dec 2026
+
+- Bumped Android `versionCode` from 4 to 5 and `versionName` from 0.1.3 to 0.1.4 so the current preview can be distinguished from the owner's earlier build. PR #1 remains open/draft at `50b0fe5047a9a070dd475a5c5819389f91b36581`.
+- Local verification: Python 130/130, Node 35/35, PWA JavaScript syntax, Python compileall and `git diff --check` passed. Local Android SDK/Gradle remains unavailable.
+- Exact-head CI [48275955224](https://github.com/markleonfreese/Open-Akorn/actions/runs/48275955224) passed Python 3.11/3.13, Android unit tests, lint and debug APK packaging. Downloaded APK ZIP integrity passed; size 2,986,986 bytes and SHA-256 `809374b3a36f5f4f85ae8cd8edef5ecdad656d9b9280b95bc254d5552d7e6242`. The local copy is listed in [owner-quickstart.md](owner-quickstart.md). CI signing is ephemeral; no phone installation or runtime validation is claimed.
