@@ -36,6 +36,15 @@ def contrast_ratio(first, second):
 
 
 class AndroidLayoutContractTests(unittest.TestCase):
+    def test_foldable_size_changes_do_not_recreate_live_monitor_activity(self):
+        manifest = parse(ROOT / 'android/app/src/main/AndroidManifest.xml')
+        activity = next(
+            node for node in manifest.iter('activity')
+            if node.attrib.get(ANDROID + 'name') == '.MainActivity'
+        )
+        changes = set(activity.attrib[ANDROID + 'configChanges'].split('|'))
+        self.assertTrue({'screenLayout', 'screenSize', 'smallestScreenSize', 'orientation'} <= changes)
+
     def test_display_unit_choice_is_local_per_saved_grill_and_graphs_stay_celsius(self):
         layout = parse(RES / 'layout' / 'monitor_dashboard.xml')
         ids = {node.attrib.get(ANDROID + 'id', '') for node in layout.iter()}

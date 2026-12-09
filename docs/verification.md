@@ -322,3 +322,8 @@
 - The local machine still has no `adb`, Android platform/build-tools or emulator packages. The installed `apkanalyzer` wrapper cannot inspect APK resources because it cannot locate Android build-tools. No SDK license was accepted and no emulator launch was performed.
 - The one-attempt official-app BLE pairing capture guide and payload-redacting btsnoop summarizer are present. A private folder with mode 0700 is prepared at `/Users/markfreese/Library/Logs/Open-Akorn-Private`; no new pairing attempt or capture has occurred. Do not share the displayed code or raw bug report; stop before entering Wi-Fi credentials.
 - No physical Auto-Kamado model/firmware protocol acceptance, provisioning, control writes, vendor-server traffic capture, or server emulation has been verified. Keep the controller write path absent and the PR in draft.
+
+## Foldable screen-size continuity — 9 Dec 2026
+
+- Android's `MainActivity` now handles `screenLayout` and `smallestScreenSize` changes in addition to orientation and current screen size. This avoids Activity recreation for common fold/unfold size changes, preserving its live read-only transport and current dashboard state; `onConfigurationChanged()` redraws the existing view tree. Official Android guidance identifies these configuration changes as common on foldables and recommends declaring them when an app handles them.
+- Added a manifest-contract regression test for those configuration flags. This is source-level evidence only: screen/resource adaptation and live TCP/BLE continuity have not been exercised on the Samsung Flip 7. The owner validation checklist must include a fold/unfold while monitoring and confirm the ongoing notification and fresh readings remain.
