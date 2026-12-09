@@ -26,3 +26,20 @@ test('shows unavailable when no valid current or native temperature exists', () 
 test('does not round-trip a missing native Fahrenheit value through rounded Celsius', () => {
   assert.equal(format(93.3, null, 'fahrenheit', 'fahrenheit'), '—');
 });
+
+test('scales the graph to typical pit and meat-probe readings', () => {
+  assert.deepEqual(display.graphRange([107.2, 121.1, 21.1, 71.1]), {
+    minimumC: 10,
+    maximumC: 140,
+  });
+});
+
+test('keeps a readable graph span and clamps its scale at zero and 400 Celsius', () => {
+  assert.deepEqual(display.graphRange([0]), { minimumC: 0, maximumC: 40 });
+  assert.deepEqual(display.graphRange([400]), { minimumC: 360, maximumC: 400 });
+});
+
+test('ignores invalid graph values and uses a useful range before readings arrive', () => {
+  assert.deepEqual(display.graphRange([]), { minimumC: 0, maximumC: 100 });
+  assert.deepEqual(display.graphRange([Number.NaN, -1, 401]), { minimumC: 0, maximumC: 100 });
+});

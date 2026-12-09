@@ -1,5 +1,10 @@
 # Verification — 28 Nov 2026 AWST
 
+## Auto-scaled temperature graphs — 9 Dec 2026 AWST
+
+- Fixed the fixed 0–400°C vertical axis in both clients, which compressed common meat-probe readings. Graphs now fit the visible current/target temperature range with padding, a 40°C minimum span, and 0–400°C bounds; empty graphs use 0–100°C. PWA and Android use matching scale rules and label the axis in Celsius. Session gaps and existing current/target series remain unchanged.
+- Added JS and Kotlin unit coverage for normal pit/probe ranges, near-zero values, the 400°C bound, invalid readings and empty history. Local Python 124/124 and Node 35/35 pass; Python compilation, JavaScript syntax and `git diff --check` pass. Local Android compilation is unavailable because this Mac has no Java runtime; exact-head CI is pending. This is synthetic graph evidence, not owner-screen or grill acceptance.
+
 ## Atomic PWA profile/status snapshots — 9 Dec 2026 AWST
 
 - Fixed a concurrent profile-switch race in the loopback status endpoint. It previously read the active transport/generation and telemetry in separate steps, so a fast reconnect could briefly label a new grill's reading with the prior profile. `ReadOnlyTransportManager.current_snapshot()` now captures the identity and snapshot under the same switch lock; the status handler uses that atomic result.

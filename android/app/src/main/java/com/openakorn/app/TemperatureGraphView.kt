@@ -8,6 +8,7 @@ import android.graphics.Path
 import android.util.AttributeSet
 import android.view.View
 import kotlin.math.max
+import kotlin.math.roundToInt
 
 class TemperatureGraphView @JvmOverloads constructor(
     context: Context,
@@ -39,10 +40,14 @@ class TemperatureGraphView @JvmOverloads constructor(
         val bottom = height - dp(23f)
         if (right <= left || bottom <= top) return
 
-        for (tick in 0..3) {
-            val y = top + (bottom - top) * tick / 3f
+        val graphRange = TemperatureGraphScale.from(samples)
+        for (tick in 0..4) {
+            val fraction = tick / 4f
+            val y = top + (bottom - top) * fraction
             canvas.drawLine(left, y, right, y, gridPaint)
-            canvas.drawText("${400 - tick * 100}°", dp(2f), y + dp(4f), labelPaint)
+            val label = (graphRange.maximumC -
+                (graphRange.maximumC - graphRange.minimumC) * fraction).roundToInt()
+            canvas.drawText("${label}°", dp(2f), y + dp(4f), labelPaint)
         }
         canvas.drawText("older", left, height - dp(4f), labelPaint)
         canvas.drawText("now", right - dp(24f), height - dp(4f), labelPaint)
@@ -74,7 +79,8 @@ class TemperatureGraphView @JvmOverloads constructor(
                     started = false
                 } else {
                     val x = left + (right - left) * ((point.elapsedMillis - first).toFloat() / (last - first))
-                    val y = bottom - (bottom - top) * (value.toFloat() / 400f)
+                    val y = bottom - (bottom - top) *
+                        ((value - graphRange.minimumC) / (graphRange.maximumC - graphRange.minimumC)).toFloat()
                     if (!started) { path.moveTo(x, y); started = true } else path.lineTo(x, y)
                 }
                 previousTime = point.elapsedMillis

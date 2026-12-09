@@ -116,7 +116,7 @@
     <string name="pit_target_notification_channel">Grill target alert</string>
     <string name="pit_target_notification_channel_description">Optional local notice when fresh connected pit readings cross the unchanged controller-reported target.</string>
     <string name="temperature_graph">Temperature graph</string>
-    <string name="graph_current_session_only">°C · fresh samples from this connection only; graphs and exported history stay in Celsius. Gaps stay visible.</string>
+    <string name="graph_current_session_only">°C · vertical axis scales to recorded temperatures; graphs and exported history stay in Celsius. Gaps stay visible.</string>
     <string name="graph_waiting">Temperature graph. Waiting for fresh samples.</string>
     <string name="graph_legend">Pit green · Probe 1 amber · Probe 2 blue · dashed lines show reported targets.</string>
     <string name="cook_sessions">Cook sessions</string>

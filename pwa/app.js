@@ -330,7 +330,7 @@ function renderCookSessions() {
   const sessions = cookSessions.list().reverse();
   if (selectedSessionId && !sessions.some((session) => session.id === selectedSessionId)) {
     selectedSessionId = null;
-    temperatureGraphNote.textContent = '°C · fresh samples from this connection. Gaps stay visible.';
+    temperatureGraphNote.textContent = '°C · vertical axis scales to recorded temperatures. Gaps stay visible.';
     showLiveGraph.hidden = true;
   }
   if (!cookSessions.storageAvailable()) {
@@ -356,7 +356,7 @@ function renderCookSessions() {
       button.setAttribute('aria-pressed', String(selectedSessionId === session.id));
       button.addEventListener('click', () => {
         selectedSessionId = session.id;
-        temperatureGraphNote.textContent = 'Archived cook graph · samples about once a minute. Gaps stay visible.';
+        temperatureGraphNote.textContent = 'Archived cook graph · °C axis scales to recorded temperatures; samples about once a minute. Gaps stay visible.';
         showLiveGraph.hidden = false;
         renderCookSessions();
         drawTemperatureChart();
@@ -386,6 +386,11 @@ function exportCookSessions() {
 function drawTemperatureChart() {
   const canvas = temperatureChart;
   const context = canvas.getContext('2d');
+  const archivedSamples = archiveGraphSamples();
+  const graphSamples = archivedSamples || temperatureSamples;
+  const axisValues = graphSamples.flatMap((sample) => ['pit', 'probe1', 'probe2']
+    .flatMap((channel) => [sample.values[channel].current, sample.values[channel].target]));
+  const graphRange = window.OpenAkornTemperatureDisplay.graphRange(axisValues);
   const bounds = canvas.getBoundingClientRect();
   const ratio = Math.max(1, window.devicePixelRatio || 1);
   const width = Math.max(1, bounds.width);
@@ -399,16 +404,17 @@ function drawTemperatureChart() {
   const left = 42; const right = width - 8; const top = 8; const bottom = height - 26;
   context.font = '12px system-ui, sans-serif';
   context.fillStyle = '#5a6259';
-  for (let tick = 0; tick <= 3; tick += 1) {
-    const y = top + (bottom - top) * tick / 3;
+  for (let tick = 0; tick <= 4; tick += 1) {
+    const fraction = tick / 4;
+    const y = top + (bottom - top) * fraction;
     context.strokeStyle = '#dddacf'; context.lineWidth = 1;
     context.beginPath(); context.moveTo(left, y); context.lineTo(right, y); context.stroke();
-    context.fillText(`${400 - tick * 100}°`, 2, y + 4);
+    const label = Math.round(graphRange.maximumC -
+      (graphRange.maximumC - graphRange.minimumC) * fraction);
+    context.fillText(`${label}°`, 2, y + 4);
   }
   context.fillText('older', left, height - 5);
   context.fillText('now', right - 22, height - 5);
-  const archivedSamples = archiveGraphSamples();
-  const graphSamples = archivedSamples || temperatureSamples;
   if (graphSamples.length < 2) {
     context.fillText('Waiting for fresh samples', left + 8, top + 24);
     canvas.setAttribute('aria-label', archivedSamples
@@ -436,7 +442,8 @@ function drawTemperatureChart() {
         context.beginPath(); started = false;
       } else {
         const x = left + (right - left) * (sample.time - start) / (end - start);
-        const y = bottom - (bottom - top) * value / 400;
+        const y = bottom - (bottom - top) *
+          (value - graphRange.minimumC) / (graphRange.maximumC - graphRange.minimumC);
         if (!started) { context.moveTo(x, y); started = true; } else context.lineTo(x, y);
       }
       previousTime = sample.time;
@@ -446,7 +453,7 @@ function drawTemperatureChart() {
   context.setLineDash([]);
   const latest = graphSamples[graphSamples.length - 1].values;
   const summary = ['pit', 'probe1', 'probe2'].map((key) => `${key} ${latest[key].current === null ? 'unavailable' : `${latest[key].current.toFixed(1)} °C`}`).join(', ');
-  canvas.setAttribute('aria-label', `${archivedSamples ? 'Saved cook' : 'Temperature'} graph, ${archivedSamples ? 'archived session' : 'current page session'}. ${summary}. Dashed lines show reported targets.`);
+  canvas.setAttribute('aria-label', `${archivedSamples ? 'Saved cook' : 'Temperature'} graph, ${archivedSamples ? 'archived session' : 'current page session'}. Vertical scale ${graphRange.minimumC} to ${graphRange.maximumC} degrees Celsius. ${summary}. Dashed lines show reported targets.`);
 }
 
 function renderStatus(payload) {
@@ -462,7 +469,7 @@ function renderStatus(payload) {
     probeTargetAlertTracker.reset();
     pitTargetAlertTracker.reset();
     lastChamberSampleSequence = null;
-    temperatureGraphNote.textContent = '°C · fresh samples from this connection. Gaps stay visible.';
+    temperatureGraphNote.textContent = '°C · vertical axis scales to recorded temperatures. Gaps stay visible.';
   }
   if (generation !== null) lastConnectionGeneration = generation;
   const state = payload?.state || 'unavailable';
@@ -705,7 +712,7 @@ clearSessionHistory.addEventListener('click', () => {
   if (!window.confirm('Delete all cook sessions saved in this browser on this device?')) return;
   cookSessions.clear();
   selectedSessionId = null;
-  temperatureGraphNote.textContent = '°C · fresh samples from this connection. Gaps stay visible.';
+  temperatureGraphNote.textContent = '°C · vertical axis scales to recorded temperatures. Gaps stay visible.';
   showLiveGraph.hidden = true;
   renderCookSessions();
   drawTemperatureChart();
@@ -715,7 +722,7 @@ exportSessionHistory.addEventListener('click', exportCookSessions);
 
 showLiveGraph.addEventListener('click', () => {
   selectedSessionId = null;
-  temperatureGraphNote.textContent = '°C · fresh samples from this connection. Gaps stay visible.';
+  temperatureGraphNote.textContent = '°C · vertical axis scales to recorded temperatures. Gaps stay visible.';
   showLiveGraph.hidden = true;
   renderCookSessions();
   drawTemperatureChart();

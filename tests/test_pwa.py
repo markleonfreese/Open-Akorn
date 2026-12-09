@@ -44,7 +44,7 @@ class PwaTests(unittest.TestCase):
         self.assertIn('Graphs, session history and Home Assistant use Celsius', html)
         self.assertIn("localStorage?.getItem(`open-akorn-display-unit-v1:${location.origin}`)", script)
         self.assertIn('window.OpenAkornTemperatureDisplay.format', script)
-        self.assertIn("'open-akorn-shell-v18'", worker)
+        self.assertIn("'open-akorn-shell-v19'", worker)
         self.assertIn('src="/temperature-display.js"', html)
         self.assertIn("localStorage?.getItem('open-akorn-chamber-alerts-v1')", script)
         self.assertIn("const summary = ['pit', 'probe1', 'probe2']", script)
@@ -313,7 +313,7 @@ class PwaTests(unittest.TestCase):
         html = (root / 'pwa' / 'index.html').read_text()
         script = (root / 'pwa' / 'app.js').read_text()
         self.assertIn('id="temperatureChart"', html)
-        self.assertIn('°C · fresh samples from this connection. Gaps stay visible.', html)
+        self.assertIn('°C · vertical axis scales to recorded temperatures. Gaps stay visible.', html)
         self.assertIn('if (graphSource !== null && source !== graphSource) temperatureSamples = []', script)
         self.assertIn('if (temperatureSamples.length > 720) temperatureSamples.shift()', script)
         self.assertIn('const maximumGapMs = archivedSamples ? 120_000 : 15_000', script)
@@ -423,7 +423,7 @@ class PwaTests(unittest.TestCase):
         self.assertIn("nativeUnit === 'fahrenheit' ? pit?.current_f", tracker)
         self.assertIn("localStorage?.setItem('open-akorn-pit-target-alerts-v1'", script)
         self.assertIn("Notification.permission !== 'granted'", script)
-        self.assertIn("open-akorn-shell-v18", service_worker)
+        self.assertIn("open-akorn-shell-v19", service_worker)
         self.assertIsNone(re.search(r'fetch\([^)]*(command|setTemp|fan|timer)', script, re.IGNORECASE))
 
 
