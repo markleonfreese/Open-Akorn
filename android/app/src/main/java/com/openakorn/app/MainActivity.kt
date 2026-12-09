@@ -116,6 +116,8 @@ class MainActivity : Activity() {
     private var bleConnectionAttempts = 0
     private var lastConnectionTransport: GrillProfileTransport? = null
     private var reconnectWhenForeground = false
+    private var activityInForeground = false
+    private var monitoringServiceStarted = false
     private var demoReading: TelemetryReading? = null
     private var pendingCookSessionCsv: String? = null
     @Volatile private var activeSource = "none"
@@ -123,7 +125,7 @@ class MainActivity : Activity() {
     private val renderTick = object : Runnable {
         override fun run() {
             render()
-            handler.postDelayed(this, 1_000L)
+            handler.postDelayed(this, if (activityInForeground) 1_000L else BACKGROUND_RENDER_INTERVAL_MS)
         }
     }
 
@@ -160,6 +162,7 @@ class MainActivity : Activity() {
                 handler.post {
                     if (bleGatt === gatt) {
                         bleGatt = null
+                        stopMonitoringService()
                         store.disconnect("ble", demo = false)
                         showDetail("Bluetooth disconnected. Tap Connect to retry.")
                         closeGatt(gatt)
@@ -303,6 +306,7 @@ class MainActivity : Activity() {
 
     override fun onStart() {
         super.onStart()
+        activityInForeground = true
         handler.removeCallbacks(renderTick)
         handler.post(renderTick)
         if (reconnectWhenForeground) {
@@ -312,12 +316,19 @@ class MainActivity : Activity() {
     }
 
     override fun onStop() {
+        activityInForeground = false
         handler.removeCallbacks(renderTick)
-        reconnectWhenForeground = activeSource == "tcp" || activeSource == "ble"
-        stopCurrentTransport(
-            if (reconnectWhenForeground) "The app paused; reconnecting to the selected grill when it returns."
-            else "The app paused and disconnected.",
-        )
+        if (BackgroundMonitoringPolicy.shouldRetainConnection(monitoringServiceStarted, activeSource)) {
+            reconnectWhenForeground = false
+            showDetail(getString(R.string.background_monitoring_detail))
+            handler.postDelayed(renderTick, BACKGROUND_RENDER_INTERVAL_MS)
+        } else {
+            reconnectWhenForeground = activeSource == "tcp" || activeSource == "ble"
+            stopCurrentTransport(
+                if (reconnectWhenForeground) "The app paused; reconnecting to the selected grill when it returns."
+                else "The app paused and disconnected.",
+            )
+        }
         super.onStop()
     }
 
@@ -614,6 +625,7 @@ class MainActivity : Activity() {
 
     private fun startDemo(scenario: DemoScenario? = null, connectionFailure: Boolean = false) {
         displayConnectionKey = "display_unit_demo"
+        stopMonitoringService()
         stopTransportOnly()
         temperatureHistory.clear()
         activeSource = "demo"
@@ -767,6 +779,7 @@ class MainActivity : Activity() {
 
     private fun startTcp(address: ByteArray) {
         stopTransportOnly()
+        startMonitoringService()
         lastConnectionTransport = GrillProfileTransport.WIFI_TCP
         lastConnection.save(GrillProfileTransport.WIFI_TCP, ipInput.text.toString())
         displayConnectionKey = displayPreferenceKey(GrillProfileTransport.WIFI_TCP, ipInput.text.toString().trim())
@@ -1077,6 +1090,7 @@ class MainActivity : Activity() {
         if (!isCurrentSession(session, "ble")) return
         showDetail("Connecting to the selected Bluetooth device…")
         try {
+            startMonitoringService()
             val gatt = device.connectGatt(this, false, gattCallback, BluetoothDevice.TRANSPORT_LE)
             bleSession = session
             bleGatt = gatt
@@ -1089,12 +1103,14 @@ class MainActivity : Activity() {
             }, BLE_CONNECT_TIMEOUT_MS)
         } catch (_: SecurityException) {
             if (isCurrentSession(session, "ble")) {
+                stopMonitoringService()
                 store.disconnect("ble", demo = false)
                 showDetail("Bluetooth permission was revoked.")
                 render()
             }
         } catch (_: Exception) {
             if (isCurrentSession(session, "ble")) {
+                stopMonitoringService()
                 store.disconnect("ble", demo = false)
                 showDetail("The selected Bluetooth device could not be opened.")
                 render()
@@ -1132,6 +1148,7 @@ class MainActivity : Activity() {
         handler.post {
             if (isCurrentGatt(gatt)) {
                 bleGatt = null
+                stopMonitoringService()
                 store.disconnect("ble", demo = false)
                 showDetail(message)
                 closeGatt(gatt)
@@ -1197,11 +1214,32 @@ class MainActivity : Activity() {
 
     private fun stopCurrentTransport(message: String) {
         stopTransportOnly()
+        stopMonitoringService()
         val previous = activeSource
         activeSource = "none"
         store.disconnect(previous, demo = previous == "demo")
         showDetail(message)
         render()
+    }
+
+    private fun startMonitoringService() {
+        val intent = Intent(this, ReadOnlyMonitoringService::class.java)
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent)
+            else startService(intent)
+            monitoringServiceStarted = true
+        } catch (_: SecurityException) {
+            monitoringServiceStarted = false
+            showDetail("Background monitoring could not start. The connection will stop when the app is hidden.")
+        } catch (_: IllegalStateException) {
+            monitoringServiceStarted = false
+            showDetail("Background monitoring could not start. The connection will stop when the app is hidden.")
+        }
+    }
+
+    private fun stopMonitoringService() {
+        stopService(Intent(this, ReadOnlyMonitoringService::class.java))
+        monitoringServiceStarted = false
     }
 
     private fun hasBlePermissions(): Boolean = neededBlePermissions().all {
@@ -1868,5 +1906,6 @@ class MainActivity : Activity() {
         private const val BLE_SCAN_TIMEOUT_MS = 12_000L
         private const val BLE_DISCOVERY_TIMEOUT_MS = 8_000L
         private const val BLE_CONNECT_TIMEOUT_MS = 15_000L
+        private const val BACKGROUND_RENDER_INTERVAL_MS = 2_000L
     }
 }

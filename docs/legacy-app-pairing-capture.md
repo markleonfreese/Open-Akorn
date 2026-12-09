@@ -6,12 +6,14 @@ This procedure records one owner-initiated Char-Griller app pairing attempt with
 
 Android's Bluetooth HCI snoop log records Bluetooth packets handled by the phone. It may distinguish a system BLE pairing exchange from an app-level GATT write, and show which GATT service/characteristic is used. It does not prove what the controller does internally. If the link is encrypted, packet fields or application payloads may be unavailable or represented differently. It does not capture Wi-Fi traffic or prove whether a vendor service is contacted.
 
+Open-Akorn cannot log another Android app's BLE traffic: Android isolates app processes. Use the phone's system HCI snoop for the official app's BLE exchange. The bug report also contains Android Logcat, which is useful here because the supplied Char-Griller APK logs its generated challenge. Do not copy that code into chat or shared notes. This procedure captures one short attempt; it is not a continuous or network-wide monitor.
+
 Treat the full bug report and HCI log as secrets. They can contain pairing codes, BLE addresses, Wi-Fi SSIDs/passwords, device names, tokens, keys, and unrelated phone diagnostics. Static inspection of the supplied APK also found that its BLE screen logs the generated four-digit challenge to Android Logcat. A bug report can therefore contain the pairing code in addition to the HCI packets. Keep all raw files on the owner's computer outside this repository. Do not attach or publish the raw bug report or capture. Share only a reviewed, sanitized summary.
 
 ## Before the attempt
 
 1. Keep the grill cold, empty of fuel, and unlit. Do not change controller settings for this capture.
-2. Record the phone model, Android version/build, Char-Griller app version, controller model, and local time. Keep serial numbers, BLE addresses, IPs, and network names private.
+2. Record the phone model, Android version/build, Char-Griller app version, controller model, and the local start time in a private note. Keep serial numbers, BLE addresses, IPs, network names, account details and the displayed code private.
 3. Close Open-Akorn and any other grill client so the official app is the only phone client.
 4. On the Samsung phone, open **Settings → About phone → Software information**, tap **Build number** seven times, then return to **Settings → Developer options**. Samsung may ask for the phone unlock code to enable developer options.
 5. In Developer options, enable **Bluetooth HCI snoop log**. If the setting offers capture modes, choose the full/unfiltered option. Turn Bluetooth off and back on once so logging starts.
@@ -22,7 +24,7 @@ Android's current debugging guidance describes enabling HCI snoop, restarting Bl
 ## One controlled pairing attempt
 
 1. Open the official Char-Griller app and navigate only to the pairing screen already reached by the owner.
-2. Note the local time immediately before tapping the action that starts pairing. When the app asks for the code shown on the controller, enter the displayed code once. Do not send the code in chat or include it in notes.
+2. Note the local time immediately before tapping the action that starts pairing. When the app asks for the code shown on the controller, enter the displayed code once. Do not send the code in chat, put it in the timing note, or take a screenshot that you plan to share.
 3. Let the attempt finish. Record whether it succeeds, fails, or asks for Wi-Fi credentials. If it asks for a Wi-Fi password, stop before entering it; credential provisioning is a separate step and is not part of this capture.
 4. If pairing succeeds, record the time and stop. Do not change grill targets, fan, timer, power or alarm. Do not repeat pairing or explore control screens yet.
 5. Leave HCI snoop logging enabled until you have generated and saved the bug report below.
@@ -48,7 +50,7 @@ Android's current debugging guidance describes enabling HCI snoop, restarting Bl
 4. Confirm that the extracted snoop contains ACL data packets, not only HCI commands/events. Three earlier owner-provided reports had HCI command/event summaries but no ACL payload records, so they could not establish the pairing write. If this attempt's snoop also has no ACL data, mark it inconclusive and do not repeat pairing just to improve the capture.
 5. Before sharing any derived data, remove or replace pairing code/passkey (including the app's Logcat challenge line), BLE address, serial/device identifiers, SSID/password, IP, tokens, encryption keys and unrelated phone data. Never commit raw packets or captures.
 6. A useful sanitized summary contains: timestamps relative to the attempt; connection and pairing status; advertised name with a placeholder; service and characteristic UUIDs if confirmed; operation types (read/write/notify); payload lengths; ACL-data presence; and only protocol fields whose secret-free meaning is confirmed. The tool intentionally does not display payload values, so protocol semantics may remain unknown until the values are reviewed separately and privately. Preserve unknown payload bytes only as synthetic placeholders in shared notes.
-7. If a safe sanitized summary is not possible, keep the capture private and share only the visible outcome and error text with identifiers removed.
+7. If a safe sanitized summary is not possible, keep the capture private and share only the visible outcome and error text with identifiers removed. To hand the capture to me for local review, tell me its private path on this Mac; do not attach the bug report or raw snoop to chat or Git.
 8. After the bug report is saved, disable Bluetooth HCI snoop logging and restart Bluetooth.
 
 This is an owner-operated pairing of the official application with the owner's grill, not a bypass or impersonation. No vendor server redirection, TLS interception, credential replay, firmware change, or Open-Akorn control write is included.
