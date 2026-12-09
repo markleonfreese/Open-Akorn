@@ -12,6 +12,7 @@ cd Open-Akorn
 ```
 
 Create a virtual environment in the repository. No dependency installation is required for the simulator or local web dashboard.
+Before creating it, check that the interpreter is Python 3.11 or newer (`python3 --version`; on Windows, `py -3 --version`). If the command reports an older version, install a current Python from the operating-system vendor or python.org and select that interpreter explicitly. Do not replace the operating system's Python.
 
 ### macOS
 
@@ -21,7 +22,7 @@ source .venv/bin/activate
 python3 monitor.py --demo
 ```
 
-If `python3` is missing, install Python 3 from python.org or Homebrew, then open a new Terminal window. For BLE, see the optional BLE section below; macOS may ask you to allow Bluetooth access for Terminal or the Python app.
+If `python3` is missing or older than 3.11, install a current Python 3 from python.org or Homebrew, then open a new Terminal window and check `python3 --version` again. For BLE, see the optional BLE section below; macOS may ask you to allow Bluetooth access for Terminal or the Python app.
 
 ### Windows
 
@@ -39,11 +40,11 @@ If PowerShell blocks virtual-environment activation, use the environment's inter
 .\.venv\Scripts\python.exe monitor.py --demo
 ```
 
-If `py` is missing, install Python 3.11+ from python.org and enable the Python launcher during setup. Windows Firewall does not need an inbound exception for the loopback dashboard.
+If `py` is missing, install Python 3.11+ from python.org and enable the Python launcher during setup. Confirm `py -3 --version` reports 3.11 or newer before creating the environment. Windows Firewall does not need an inbound exception for the loopback dashboard.
 
 ### Linux
 
-On Debian or Ubuntu, install Python, venv support and Git if they are not already present:
+On a supported Debian or Ubuntu release, install Python, venv support and Git if they are not already present:
 
 ```sh
 sudo apt update
@@ -54,10 +55,11 @@ python3 monitor.py --demo
 ```
 
 Other distributions may use their package manager to install Python 3.11+ and its venv module. Do not run the monitor as root.
+Some older Debian/Ubuntu releases provide a `python3` older than 3.11. Check `python3 --version` after installation; if it is too old, use a supported OS release or install a separate Python 3.11+ interpreter from a trusted vendor source. Keep the system Python unchanged.
 
 ### Raspberry Pi OS
 
-On Raspberry Pi OS, follow the Linux steps. The monitor can run on the Pi while the browser opens on that same Pi. The dashboard remains loopback-only; reaching it from a phone or another computer requires a separately reviewed and authenticated gateway design, which is not part of this preview.
+Use [Raspberry Pi OS Bookworm or newer](https://www.raspberrypi.com/documentation/computers/os.html) with Python 3.11+. Check `python3 --version` before setup; older Raspberry Pi OS releases may ship Python below the supported minimum. If so, install a current Raspberry Pi OS release or a separate Python 3.11+ interpreter without replacing the system Python. Then follow the Linux steps. The monitor can run on the Pi while the browser opens on that same Pi. The dashboard remains loopback-only; reaching it from a phone or another computer requires a separately reviewed and authenticated gateway design, which is not part of this preview.
 
 ## Connect to an already-provisioned grill
 
@@ -94,6 +96,7 @@ Install the optional client and follow [ha-mqtt.md](ha-mqtt.md). The bridge conn
 | Symptom | Check |
 | --- | --- |
 | `python3` or `py` is not found | Install Python 3.11+ and open a new terminal. On Windows use the Python launcher `py -3`. |
+| Python is found but reports a version below 3.11 | Install/select Python 3.11+ from a trusted OS or python.org source; do not replace the OS Python. On Windows use `py -3.11` if multiple versions are installed. |
 | Browser says “Waiting for local gateway” | Start `monitor.py` and open the URL it prints on the same computer. The PWA does not connect to a different computer's loopback address. |
 | Grill is disconnected over TCP | Confirm the private IP in your router, ensure the controller is already on Wi-Fi, close other app clients, use only one connection, and confirm the controller matches the supported Auto-Kamado 20-byte profile. |
 | BLE scan finds no AKORN | Confirm the grill is powered and nearby, check OS Bluetooth permissions and BlueZ, install Bleak, and use the exact advertised name. Do not bypass device pairing or publish local identifiers. |
