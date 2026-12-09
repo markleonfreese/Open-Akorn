@@ -3,7 +3,8 @@
 ## Official-app pairing capture procedure — 9 Dec 2026 AWST
 
 - Added a bounded, owner-operated Android HCI snoop workflow in `docs/legacy-app-pairing-capture.md` for one official-app pairing attempt. It distinguishes BLE packet evidence from runtime/server claims, stops before entering Wi-Fi credentials, and keeps raw bug reports/captures private and outside Git. `docs/bench.md` now points to this procedure.
-- No pairing was performed and no capture was collected or inspected in this update. The pairing code, exchange semantics, credential provisioning behavior, and controller state changes remain unknown. The user-reported prompt is not proof of a particular BLE pairing mechanism.
+- Additional private static JADX inspection found the APK BLE screen generates a four-digit code, sends a framed value through its BLE writer, and compares the code entered by the user before saving/reconnecting the selected BLE device. The same screen logs the generated code through Android Logcat. A separate Wi-Fi screen selects an access point and sends a provisioning value containing the entered password. These are static call-path observations only; no challenge response, controller acknowledgement, firmware effect, or user-screen identity was observed at runtime.
+- No pairing was performed and no capture was collected or inspected in this update. The pairing exchange semantics, credential provisioning behavior, and controller state changes remain unverified. Because the APK writes the code to Logcat, a full Android bug report must stay private; never share its raw contents.
 - Source for the workflow: [AOSP Bluetooth debugging](https://source.android.com/docs/core/connect/bluetooth/verifying_debugging) and [Android Developer options](https://developer.android.com/studio/debug/dev-options). HCI snoop may reveal sensitive data; any future analysis must remain local until a sanitized summary is produced.
 
 ## APK third-party HTTP references — 5 Dec 2026 AWST

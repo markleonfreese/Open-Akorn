@@ -6,7 +6,7 @@ This procedure records one owner-initiated Char-Griller app pairing attempt with
 
 Android's Bluetooth HCI snoop log records Bluetooth packets handled by the phone. It may distinguish a system BLE pairing exchange from an app-level GATT write, and show which GATT service/characteristic is used. It does not prove what the controller does internally. If the link is encrypted, packet fields or application payloads may be unavailable or represented differently. It does not capture Wi-Fi traffic or prove whether a vendor service is contacted.
 
-Treat the full bug report and HCI log as secrets. They can contain pairing codes, BLE addresses, Wi-Fi SSIDs/passwords, device names, tokens, keys, and unrelated phone diagnostics. Keep them on the owner's computer outside this repository. Do not attach or publish the raw bug report or capture. Share only a reviewed, sanitized summary.
+Treat the full bug report and HCI log as secrets. They can contain pairing codes, BLE addresses, Wi-Fi SSIDs/passwords, device names, tokens, keys, and unrelated phone diagnostics. Static inspection of the supplied APK also found that its BLE screen logs the generated four-digit challenge to Android Logcat. A bug report can therefore contain the pairing code in addition to the HCI packets. Keep all raw files on the owner's computer outside this repository. Do not attach or publish the raw bug report or capture. Share only a reviewed, sanitized summary.
 
 ## Before the attempt
 
@@ -31,7 +31,7 @@ Android's current debugging guidance describes enabling HCI snoop, restarting Bl
 
 1. Use **Developer options → Take bug report** and save the resulting archive to a private local folder outside the repository. The bug report contains much more than Bluetooth data; do not share it.
 2. Extract the Bluetooth snoop log locally using the AOSP `btsnooz.py` utility if the archive contains a snoozed log. Follow the extraction steps in the [AOSP debugging guide](https://source.android.com/docs/core/connect/bluetooth/verifying_debugging#debugging-with-bug-reports). Keep both the original archive and extracted log private until review is complete.
-3. Before sharing any derived data, remove or replace pairing code/passkey, BLE address, serial/device identifiers, SSID/password, IP, tokens, encryption keys and unrelated phone data. Never commit raw packets or captures.
+3. Before sharing any derived data, remove or replace pairing code/passkey (including the app's Logcat challenge line), BLE address, serial/device identifiers, SSID/password, IP, tokens, encryption keys and unrelated phone data. Never commit raw packets or captures.
 4. A useful sanitized summary contains: timestamps relative to the attempt; connection and pairing status; advertised name with a placeholder; service and characteristic UUIDs; operation types (read/write/notify); payload lengths; and only protocol fields whose secret-free meaning is confirmed. Preserve unknown payload bytes only as synthetic placeholders, not exact raw values.
 5. If a safe sanitized summary is not possible, keep the capture private and share only the visible outcome and error text with identifiers removed.
 
