@@ -12,6 +12,14 @@ The owner re-supplied the private Char-Griller 2.0.8 APK. Its SHA-256 matches th
 
 The two owner-supplied 2.0.8 APK copies were re-hashed and matched at SHA-256 `bc5983764a8802927a3d7f13b9b2c2c821b4ddb72e4df38babccd93fd1bdb4d`. A dependency-free scan of printable HTTP(S)-URL-like byte strings in both DEX files found eight literals: three with Bugly hostnames and five with other hostnames; none explicitly named Char-Griller. This heuristic does not associate a string with a call site or prove any hostname is contacted. It cannot rule out split/obfuscated strings, runtime configuration, native code or third-party telemetry. The owner reports reaching the official app's controller matching-code prompt, but has not yet made a logged attempt. No evidence-backed vendor endpoint schema or server emulator is established.
 
+## Emulator readiness recheck — 2026-12-09
+
+OpenJDK 21 and the Homebrew Android SDK command-line manager are installed, but the default `/usr/bin/java` remains the macOS runtime stub. The configured Android SDK root has no installed packages; no `adb`, emulator executable, AVD or system image was found. A read-only package-catalog query confirms available Android Emulator and Platform-Tools packages and ARM64 Google APIs images for Android 34–36. No SDK package was installed and no Android SDK license was accepted.
+
+An isolated AVD could add evidence about APK startup, visible navigation/settings, permission prompts, Logcat messages and whether the app attempts Internet connections without a grill. It cannot verify Auto-Kamado GATT pairing, Wi-Fi provisioning acceptance, controller acknowledgements, physical display agreement or actuator safety. Runtime network observations must not involve DNS redirection, TLS interception, trust-store changes, credential replay or APK modification. The existing DEX scan still finds no app-owned Char-Griller HTTP client/call site or named Char-Griller host, but this static result does not prove that the app has no server dependency.
+
+Dynamic emulator review remains pending owner-specific authorization to download/install SDK packages and accept the Android SDK license. No emulator execution is claimed.
+
 ## Recovered implementation
 
 - Original community announcement: https://www.reddit.com/r/smoking/comments/1tbh4jz/chargriller_gravity_980_app/ — author reports local BLE bootstrap, telemetry, web graphs, logging and alarms. Another contributor asked to adapt for AKORN; author agreed. Original https://github.com/cg980app/cg980app returned HTTP 404.
@@ -22,7 +30,7 @@ The two owner-supplied 2.0.8 APK copies were re-hashed and matched at SHA-256 `b
 
 ## APK: independent static evidence
 
-User-provided Char-Griller_2.0.8_APKPure.apk, SHA-256 bc5983764a8802927a3d7f13b9b2c2c821b4ddb72e4df38babccd93fd1bdb4d2. Origin/signing authenticity not independently verified. ZIP inspection found classes.dex and classes2.dex. No installation or execution. No APK or decompiled source published. JADX/APKTool and a Java runtime were unavailable; the initial lightweight DEX string-table/method scanner located these facts and a later isolated Androguard pass is recorded below:
+User-provided Char-Griller_2.0.8_APKPure.apk, SHA-256 bc5983764a8802927a3d7f13b9b2c2c821b4ddb72e4df38babccd93fd1bdb4d. Origin/signing authenticity not independently verified. ZIP inspection found classes.dex and classes2.dex. No installation or execution. No APK or decompiled source published. JADX/APKTool and Java were unavailable during the initial inspection. The 9 Dec emulator-readiness recheck found OpenJDK 21 and `sdkmanager`, but no installed SDK packages, platform-tools, emulator or system image. The initial lightweight DEX string-table/method scanner located these facts and a later isolated Androguard pass is recorded below:
 
 - classes.dex defines application classes under com.jdkj.grill.
 - com.jdkj.grill.impl.b static initialiser references UUIDs 0000aaaa-0000-1000-8000-00805f9b34fb, 0000bbb0-0000-1000-8000-00805f9b34fb, 0000bbb1-0000-1000-8000-00805f9b34fb; upstream independently assigns service, write and notify roles respectively.
