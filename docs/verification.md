@@ -455,3 +455,8 @@
 ## Exact controller revision remains unidentified — 9 Dec 2026
 
 - The owner reports that the controller rear label contains only an alphanumeric identifier, without a visible firmware/build field; the value is intentionally not copied into public project files. The vendor's [900839 Auto-Kamado controller assembly listing](https://www.chargriller.com/products/900839-controller-assembly-auto-kamado) identifies a replacement part for this grill family, not the revision installed in this unit. The supervised physical acceptance checklist now records this limit. Protocol-to-firmware compatibility and all command semantics remain unverified.
+
+## Reconnect action placement — 9 Dec 2026
+
+- The Android dashboard already exposes **Reconnect to selected grill** below the status/diagnostics and above the temperature cards. A source/layout regression now asserts that ordering, the 48dp touch target and the click handler so users can retry from the top of the screen instead of scrolling to connection setup.
+- Focused layout tests pass 23/23; full local Python suite passes 130/130. Exact-head CI [48279205605](https://github.com/markleonfreese/Open-Akorn/actions/runs/48279205605) passed Python 3.11/3.13, Android unit tests, lint and APK packaging at `d64f107dc3366df302a0d2031ef38176c286a4c8`. This verifies source/layout contracts, not the button's rendering or reconnection behavior on the Samsung phone.
