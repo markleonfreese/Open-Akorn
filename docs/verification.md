@@ -389,5 +389,5 @@
 ## Native-unit display precision and lifecycle documentation — 9 Dec 2026
 
 - Found a fallback that could convert a rounded Celsius value back to Fahrenheit when the dashboard matched the controller's native unit but the exact native-unit field was missing. That can produce a misleading value such as 199.9°F. Android and PWA now show unavailable in that mismatch instead of silently round-tripping; selecting a different display unit still converts from canonical Celsius.
-- Added Kotlin and JavaScript regression coverage. Local Python 115/115, Node 29/29, compileall and `git diff --check` passed. Exact-head CI is pending for this update; Android build/test evidence will be recorded from the hosted run.
+- Added Kotlin and JavaScript regression coverage. Local Python 115/115, Node 29/29, compileall and `git diff --check` passed. Implementation head `0394a155d5704324fc38f392b81d72f440fb28d7` passed exact-head CI [48243031468](https://github.com/markleonfreese/Open-Akorn/actions/runs/48243031468): Python 3.11/3.13, Android unit tests, lint and debug APK packaging. This verifies code/build behavior, not a Samsung display or grill reading.
 - Updated gateway and roadmap docs to reflect foreground monitoring and same-boot read-only resume. No phone or grill runtime was exercised.
