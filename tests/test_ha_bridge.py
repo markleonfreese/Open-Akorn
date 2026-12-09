@@ -11,9 +11,8 @@ from monitor import FRAME, Snapshot, decode
 
 
 class FakePublishResult:
-    rc = 0
-
-    def __init__(self):
+    def __init__(self, rc=0):
+        self.rc = rc
         self.waited = False
 
     def wait_for_publish(self, timeout=None):
@@ -29,6 +28,7 @@ class FakeMqttClient:
         self.connected_to = None
         self.disconnected = False
         self.loop_stopped = False
+        self.failed_publications_remaining = 0
         self.on_connect = None
         self.on_connect_fail = None
         self.on_disconnect = None
@@ -45,7 +45,11 @@ class FakeMqttClient:
     def publish(self, topic, payload, *, qos, retain):
         with self.lock:
             self.messages.append((topic, payload, qos, retain))
-            result = FakePublishResult()
+            if self.failed_publications_remaining:
+                self.failed_publications_remaining -= 1
+                result = FakePublishResult(rc=1)
+            else:
+                result = FakePublishResult()
             self.results.append(result)
         return result
 
@@ -133,7 +137,10 @@ class HomeAssistantMqttBridgeTests(unittest.TestCase):
         bridge = self.bridge(demo=True)
         bridge.start("localhost")
         try:
-            time.sleep(0.3)
+            self.assertTrue(await_condition(lambda: any(
+                message[0] == self.adapter.device_availability and message[1] == "offline"
+                for message in self.client.snapshot()
+            )))
             messages = self.client.snapshot()
             self.assertFalse(any("/state/" in message[0] for message in messages))
             self.assertTrue(any(
@@ -142,6 +149,28 @@ class HomeAssistantMqttBridgeTests(unittest.TestCase):
             ))
         finally:
             bridge.stop()
+
+    def test_transient_discovery_publish_failure_retries_without_broker_reconnect(self):
+        self.client.failed_publications_remaining = 1
+        bridge = self.bridge()
+        output = io.StringIO()
+        with redirect_stdout(output):
+            bridge.start("localhost")
+            try:
+                self.assertTrue(await_condition(lambda: any(
+                    "/state/" in message[0] for message in self.client.snapshot()
+                )))
+                discovery_attempts = [
+                    message for message in self.client.snapshot()
+                    if message[0].startswith("homeassistant/")
+                ]
+                self.assertGreater(len(discovery_attempts), 12)
+                self.assertTrue(bridge.connected.is_set())
+                self.assertTrue(bridge.discovery_ready.is_set())
+            finally:
+                bridge.stop()
+        self.assertEqual(self.client.connected_to, ("localhost", 1883, 30))
+        self.assertIn("retrying on the next interval", output.getvalue())
 
     def test_shutdown_publishes_offline_and_stops_client_loop(self):
         bridge = self.bridge()

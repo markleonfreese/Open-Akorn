@@ -84,6 +84,7 @@ class HomeAssistantMqttBridge:
         self.interval_seconds = interval_seconds
         self.publisher = publisher
         self.connected = threading.Event()
+        self.discovery_ready = threading.Event()
         self.stop_event = threading.Event()
         self.worker: threading.Thread | None = None
         self._broker_warning_shown = False
@@ -139,13 +140,10 @@ class HomeAssistantMqttBridge:
         if reason_code != 0:
             self._warn_broker_unavailable()
             return
-        try:
-            for message in self.adapter.discovery():
-                self.publisher(message)
-        except OSError:
-            self._warn_broker_unavailable()
-            return
-        self._broker_warning_shown = False
+        # Keep discovery on the publisher worker. If a publish is temporarily
+        # rejected while the broker connection remains up, the worker can retry
+        # the complete retained config set instead of waiting for a reconnect.
+        self.discovery_ready.clear()
         self.connected.set()
 
     def _on_connect_fail(self, client, userdata):
@@ -154,6 +152,7 @@ class HomeAssistantMqttBridge:
 
     def _warn_broker_unavailable(self) -> None:
         self.connected.clear()
+        self.discovery_ready.clear()
         if not self._broker_warning_shown:
             print(
                 "MQTT broker unavailable; retrying. Check the local broker host, port, and access.",
@@ -164,20 +163,40 @@ class HomeAssistantMqttBridge:
     def _on_disconnect(self, client, userdata, disconnect_flags, reason_code, properties):
         del client, userdata, disconnect_flags, reason_code, properties
         self.connected.clear()
+        self.discovery_ready.clear()
         if not self.stop_event.is_set():
             self._warn_broker_unavailable()
+
+    def _warn_publish_retry(self) -> None:
+        if not self._broker_warning_shown:
+            print(
+                "MQTT publish did not complete; retrying on the next interval.",
+                flush=True,
+            )
+            self._broker_warning_shown = True
 
     def _publish_loop(self) -> None:
         while not self.stop_event.wait(self.interval_seconds):
             if not self.connected.is_set():
                 continue
             try:
+                if not self.discovery_ready.is_set():
+                    for message in self.adapter.discovery():
+                        self.publisher(message)
+                    self.discovery_ready.set()
+                    self._broker_warning_shown = False
+                    continue
                 for message in self.adapter.state(
                     self.snapshot(), demo=self.demo,
                 ):
                     self.publisher(message)
             except OSError:
-                self.connected.clear()
+                # A failed PUBLISH does not necessarily mean the TCP/MQTT
+                # connection dropped. Retry the same retained discovery set or
+                # fresh snapshot on the next tick; on_disconnect owns link loss.
+                if not self.discovery_ready.is_set():
+                    self.discovery_ready.clear()
+                self._warn_publish_retry()
 
 
 def paho_publisher(client) -> Callable[[Publication], object]:

@@ -1,5 +1,11 @@
 # Verification — 28 Nov 2026 AWST
 
+## MQTT transient publish recovery — 9 Dec 2026 AWST
+
+- Paho's broker connection callback previously published discovery synchronously and cleared the bridge's connected flag on an immediate PUBLISH failure. If that failure did not produce a broker disconnect callback, retained discovery and telemetry could remain stopped until another connection event. Discovery now runs on the publisher worker and retries the full retained set on the next interval; failed state batches retry using a fresh monitor snapshot. The connected state follows broker connect/disconnect callbacks, and no grill transport or write path changed.
+- Added a fake-client regression that rejects one discovery PUBLISH, then verifies discovery retries, state publication resumes, and the MQTT client did not reconnect. The demo availability test now waits for the emitted offline state instead of relying on a short fixed delay.
+- Verification: focused MQTT bridge tests 9/9, full Python suite 134/134, Node suite 37/37, `compileall`, and `git diff --check` passed. Mosquitto and `paho-mqtt` are not installed in this environment, so this change has synthetic fake-client evidence only; the earlier loopback Mosquitto smoke predates this retry behavior. No Home Assistant registry, broker, grill or Android runtime was used.
+
 ## Manual-attributed controller-code guidance — 9 Dec 2026 AWST
 
 - Android and PWA now show the official Auto-Kamado manual's possible causes/checks when the APK-derived status parser reports `ErH`, `ErP` or `ErF`. The text explicitly says a code alone does not diagnose the cause; unrecognized codes remain generic. Alarm stays unknown and controller writes remain disabled. Applicability to the owner's exact firmware is not verified.
