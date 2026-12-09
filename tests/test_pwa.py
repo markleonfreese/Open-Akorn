@@ -95,19 +95,20 @@ class PwaTests(unittest.TestCase):
 
     def test_profile_switch_api_requires_same_origin_and_accepts_only_profile_metadata(self):
         class FakeManager:
-            def __init__(self):
+            def __init__(self, state):
                 self.target = ('tcp', 0)
                 self.requests = []
+                self.state = state
 
-            def current(self):
-                return self.target
+            def current_snapshot(self):
+                return (*self.target, self.state.get())
 
             def switch(self, transport, endpoint):
                 self.requests.append((transport, endpoint))
                 self.target = (transport, self.target[1] + 1)
                 return self.target
 
-        manager = FakeManager()
+        manager = FakeManager(self.snapshot)
         httpd = server(self.snapshot, False, 0, source='tcp', transport_manager=manager)
         worker = threading.Thread(target=httpd.serve_forever, daemon=True)
         worker.start()
@@ -153,13 +154,16 @@ class PwaTests(unittest.TestCase):
 
     def test_profile_switch_api_rejects_malformed_body_and_mqtt_or_demo_gateway_has_no_switcher(self):
         class FakeManager:
-            def current(self):
-                return 'tcp', 0
+            def current_snapshot(self):
+                return 'tcp', 0, self.state.get()
+
+            def __init__(self, state):
+                self.state = state
 
             def switch(self, transport, endpoint):
                 raise AssertionError('invalid profile must not switch')
 
-        manager = FakeManager()
+        manager = FakeManager(self.snapshot)
         httpd = server(self.snapshot, False, 0, source='tcp', transport_manager=manager)
         worker = threading.Thread(target=httpd.serve_forever, daemon=True)
         worker.start()

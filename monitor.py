@@ -463,6 +463,11 @@ class ReadOnlyTransportManager:
         with self.lock:
             return self.transport, self.generation
 
+    def current_snapshot(self):
+        """Read target identity and telemetry as one profile-switch snapshot."""
+        with self.lock:
+            return self.transport, self.generation, self.state.get()
+
     def switch(self, transport, endpoint):
         target = validate_profile_target(transport, endpoint)
         with self.lock:
@@ -505,9 +510,11 @@ PWA_ASSETS = {
 }
 
 
-def api_status(state, demo, source=None, connection_generation=0, profile_switching_available=False):
+def api_status(state, demo, source=None, connection_generation=0,
+               profile_switching_available=False, snapshot=None):
     """Return the stable, unit-explicit status contract; never expose raw frames."""
-    snapshot = state.get()
+    if snapshot is None:
+        snapshot = state.get()
     reading = snapshot.get('reading')
     if reading is not None:
         reading = {key: reading.get(key) for key in
@@ -536,10 +543,14 @@ def server(state, demo, port, source=None, transport_manager=None):
         def do_GET(self):
             path = urlsplit(self.path).path
             if path == '/api/status':
-                active_source, generation = transport_manager.current() if transport_manager else (source, 0)
+                if transport_manager:
+                    active_source, generation, snapshot = transport_manager.current_snapshot()
+                else:
+                    active_source, generation, snapshot = source, 0, state.get()
                 body = json.dumps(api_status(
                     state, demo, active_source, generation,
                     profile_switching_available=transport_manager is not None,
+                    snapshot=snapshot,
                 )).encode()
                 kind = 'application/json'
                 cache = 'no-store'

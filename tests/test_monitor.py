@@ -65,6 +65,65 @@ class MonitorTests(unittest.TestCase):
         finally:
             manager.close()
 
+    def test_transport_status_snapshot_cannot_mix_profile_with_another_profiles_reading(self):
+        state = Snapshot()
+        state.publish(decode(FRAME, 20))
+        original_get = state.get
+        snapshot_started = threading.Event()
+        release_snapshot = threading.Event()
+        switch_started = threading.Event()
+        switch_finished = threading.Event()
+        first_read = True
+
+        def gated_get(now=None):
+            nonlocal first_read
+            if first_read:
+                first_read = False
+                snapshot_started.set()
+                if not release_snapshot.wait(1):
+                    raise TimeoutError('test did not release the status snapshot')
+            return original_get(now)
+
+        state.get = gated_get
+
+        def worker_factory(transport, _endpoint, worker_state, stop_event):
+            if transport == 'ble':
+                worker_state.publish(decode(FRAME, 20))
+            return lambda: stop_event.wait()
+
+        manager = ReadOnlyTransportManager(state, 'tcp', '192.168.1.40', worker_factory)
+        snapshots = []
+        status_thread = threading.Thread(target=lambda: snapshots.append(manager.current_snapshot()))
+        switch_result = []
+
+        def switch_profile():
+            switch_started.set()
+            switch_result.append(manager.switch('ble', 'Akorn-ABC'))
+            switch_finished.set()
+
+        switch_thread = threading.Thread(target=switch_profile)
+        try:
+            status_thread.start()
+            self.assertTrue(snapshot_started.wait(1))
+            switch_thread.start()
+            self.assertTrue(switch_started.wait(1))
+            self.assertFalse(switch_finished.wait(0.05))
+            release_snapshot.set()
+            status_thread.join(1)
+            switch_thread.join(1)
+            self.assertFalse(status_thread.is_alive())
+            self.assertFalse(switch_thread.is_alive())
+            old_transport, old_generation, old_snapshot = snapshots[0]
+            self.assertEqual((old_transport, old_generation), ('tcp', 0))
+            self.assertEqual(old_snapshot['state'], 'live')
+            self.assertEqual(switch_result, [('ble', 1)])
+            new_transport, new_generation, new_snapshot = manager.current_snapshot()
+            self.assertEqual((new_transport, new_generation), ('ble', 1))
+            self.assertEqual(new_snapshot['state'], 'live')
+        finally:
+            release_snapshot.set()
+            manager.close()
+
     def test_tcp_frame_reader_stops_promptly_without_emitting_a_partial_frame(self):
         client, peer = socket.socketpair()
         client.settimeout(0.02)

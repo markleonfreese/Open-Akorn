@@ -1,5 +1,11 @@
 # Verification — 28 Nov 2026 AWST
 
+## Atomic PWA profile/status snapshots — 9 Dec 2026 AWST
+
+- Fixed a concurrent profile-switch race in the loopback status endpoint. It previously read the active transport/generation and telemetry in separate steps, so a fast reconnect could briefly label a new grill's reading with the prior profile. `ReadOnlyTransportManager.current_snapshot()` now captures the identity and snapshot under the same switch lock; the status handler uses that atomic result.
+- Added a deterministic concurrency regression that blocks a status read while a profile switch begins, then verifies the returned old and new snapshots stay paired with their respective transport and generation. Local verification on this source change: Python 124/124, Node 32/32, Python compileall, and `git diff --check` passed. These are synthetic/source checks, not physical transport evidence.
+- PWA profile and telemetry behavior remain owner-browser unverified. Controller communication remains read-only; switching targets does not issue grill commands.
+
 ## Sequential PWA grill profiles — 9 Dec 2026 AWST
 
 - Closed a feature-parity gap: the PWA can now save up to 12 browser-local TCP/BLE profiles and switch the loopback gateway only after an explicit **Connect** action. The gateway accepts RFC1918 IPv4 or exact `Akorn-*` names, checks the same-origin Host/Origin/Fetch Metadata, stops the previous read-only transport, clears its snapshot, then starts the next transport. Demo and MQTT runs have no switch endpoint, preventing synthetic-to-live changes and mixing multiple grills into one configured HA entity.
