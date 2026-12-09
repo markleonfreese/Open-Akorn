@@ -2,9 +2,9 @@
 
 ## Exact current Android owner preview — 9 Dec 2026 AWST
 
-- Current PR source head `308270da16eb7e2549efbd5717d63736857f95bf` passed exact-head CI [48309098917](https://github.com/markleonfreese/Open-Akorn/actions/runs/48309098917): Python 3.11/3.13, Android unit tests, lint and debug APK packaging.
-- Downloaded the retained APK artifact and verified the local copy at `/Users/markfreese/Downloads/open-akorn-ci-48309098917/app-debug.apk`: 3,016,314 bytes, SHA-256 `373290c5664a1c5ed8eaf79171d3d99651e6f28d22b1a81364d611950e0769b6`; `unzip -t` reports no compressed-data errors. It is version 0.1.4/code 5 and includes the native-unit whole-degree display fix. CI signing is ephemeral; no installation or Samsung runtime behavior is claimed.
-- Current local verification: Python 135/135 and Node 37/37. The owner's reported 200°F target precision and screen-switch BLE recovery remain for a supervised cold/empty-grill phone retest; use the exact preview and checklist in [owner-quickstart.md](owner-quickstart.md). No controller writes or physical acceptance are implied.
+- Current PR docs head `08a703ba48e6a0594562d263fd22460f5c6b0615` passed exact-head CI [48319398030](https://github.com/markleonfreese/Open-Akorn/actions/runs/48319398030): Python 3.11/3.13, Android unit tests, lint and debug APK packaging. Android source is unchanged from source head `308270da16eb7e2549efbd5717d63736857f95bf`.
+- Downloaded the retained artifact for the current PR head and verified [app-debug.apk](/Users/markfreese/Downloads/open-akorn-ci-48319398030/app-debug.apk): 3,016,314 bytes, SHA-256 `aa83c5382753ae4b43ae49caeb39367783e310e8b6ab26f992a96c734b450e4f`; `unzip -t` reports no compressed-data errors. It is version 0.1.4/code 5 and contains the native-unit whole-degree display fix. CI signing is ephemeral; no installation or Samsung runtime behavior is claimed.
+- Local Python 135/135 and Node 37/37 results are from the unchanged application source. The owner's reported 200°F target precision and screen-switch BLE recovery remain for a supervised cold/empty-grill phone retest; use the exact preview and checklist in [owner-quickstart.md](owner-quickstart.md). No controller writes or physical acceptance are implied.
 
 ## MQTT bridge against a temporary local broker — 9 Dec 2026 AWST
 
