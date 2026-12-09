@@ -569,7 +569,7 @@ def api_status(state, demo, source=None, connection_generation=0,
 
 
 def server(state, demo, port, source=None, transport_manager=None, ble_discover=None):
-    ble_scan_lock = threading.Lock()
+    profile_action_lock = threading.Lock()
 
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self):
@@ -629,10 +629,14 @@ def server(state, demo, port, source=None, transport_manager=None, ble_discover=
                 if path == '/api/ble/scan':
                     if payload != {}:
                         raise ValueError('empty JSON object required')
-                    if not ble_scan_lock.acquire(blocking=False):
-                        self.send_error(429, 'Bluetooth scan already in progress')
+                    if not profile_action_lock.acquire(blocking=False):
+                        self.send_error(409, 'Another local profile action is in progress')
                         return
                     try:
+                        active_source, _, _ = transport_manager.current_snapshot()
+                        if active_source != 'tcp':
+                            self.send_error(409, 'Switch to Wi-Fi monitoring before scanning for Bluetooth grills')
+                            return
                         devices = asyncio.run(
                             ble_discover() if ble_discover is not None else discover_ble_profile_names(),
                         )
@@ -643,7 +647,7 @@ def server(state, demo, port, source=None, transport_manager=None, ble_discover=
                         self.send_error(503, 'Bluetooth scan failed; check the adapter and permissions')
                         return
                     finally:
-                        ble_scan_lock.release()
+                        profile_action_lock.release()
                     body = json.dumps({
                         'devices': devices,
                         'scan_seconds': BLE_PROFILE_SCAN_SECONDS,
@@ -659,8 +663,14 @@ def server(state, demo, port, source=None, transport_manager=None, ble_discover=
                     return
                 if not isinstance(payload, dict) or set(payload) != {'transport', 'endpoint'}:
                     raise ValueError('transport and endpoint are required')
-                transport, endpoint = validate_profile_target(payload['transport'], payload['endpoint'])
-                active_source, generation = transport_manager.switch(transport, endpoint)
+                if not profile_action_lock.acquire(blocking=False):
+                    self.send_error(409, 'Another local profile action is in progress')
+                    return
+                try:
+                    transport, endpoint = validate_profile_target(payload['transport'], payload['endpoint'])
+                    active_source, generation = transport_manager.switch(transport, endpoint)
+                finally:
+                    profile_action_lock.release()
             except (ValueError, json.JSONDecodeError, TimeoutError) as exc:
                 self.send_error(400, str(exc))
                 return

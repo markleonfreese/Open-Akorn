@@ -45,7 +45,7 @@ class PwaTests(unittest.TestCase):
         self.assertIn("localStorage?.getItem(`open-akorn-display-unit-v1:${location.origin}`)", script)
         self.assertIn('window.OpenAkornTemperatureDisplay.format', script)
         self.assertIn('maxlength="70"', html)
-        self.assertIn("'open-akorn-shell-v20'", worker)
+        self.assertIn("'open-akorn-shell-v21'", worker)
         self.assertIn('src="/temperature-display.js"', html)
         self.assertIn("localStorage?.getItem('open-akorn-chamber-alerts-v1')", script)
         self.assertIn("const summary = ['pit', 'probe1', 'probe2']", script)
@@ -156,7 +156,7 @@ class PwaTests(unittest.TestCase):
     def test_ble_scan_api_is_same_origin_bounded_and_returns_names_without_connecting(self):
         class FakeManager:
             def current_snapshot(self):
-                return 'ble', 0, self.state.get()
+                return 'tcp', 0, self.state.get()
 
             def __init__(self, state):
                 self.state = state
@@ -200,6 +200,106 @@ class PwaTests(unittest.TestCase):
             httpd.server_close()
             worker.join(3)
 
+    def test_ble_scan_is_rejected_during_ble_monitoring(self):
+        scan_calls = []
+
+        class FakeManager:
+            def current_snapshot(self):
+                return 'ble', 0, self.state.get()
+
+            def __init__(self, state):
+                self.state = state
+
+        async def discover():
+            scan_calls.append(True)
+            return ['Akorn-ABC']
+
+        httpd = server(self.snapshot, False, 0, transport_manager=FakeManager(self.snapshot), ble_discover=discover)
+        worker = threading.Thread(target=httpd.serve_forever, daemon=True)
+        worker.start()
+        base = f'http://127.0.0.1:{httpd.server_port}'
+        try:
+            request = Request(
+                base + '/api/ble/scan', data=b'{}',
+                headers={'Origin': base, 'Content-Type': 'application/json', 'Sec-Fetch-Site': 'same-origin'}, method='POST',
+            )
+            with self.assertRaises(HTTPError) as error:
+                urlopen(request, timeout=3)
+            self.assertEqual(error.exception.code, 409)
+            self.assertIn('Switch to Wi-Fi monitoring', error.exception.read().decode())
+            error.exception.close()
+            self.assertEqual(scan_calls, [])
+        finally:
+            httpd.shutdown()
+            httpd.server_close()
+            worker.join(3)
+
+    def test_profile_switch_waits_for_no_ble_scan_in_progress(self):
+        scan_started = threading.Event()
+        release_scan = threading.Event()
+
+        class FakeManager:
+            def __init__(self, state):
+                self.state = state
+                self.switch_calls = []
+
+            def current_snapshot(self):
+                return 'tcp', 0, self.state.get()
+
+            def switch(self, transport, endpoint):
+                self.switch_calls.append((transport, endpoint))
+                return transport, 1
+
+        manager = FakeManager(self.snapshot)
+
+        async def discover():
+            scan_started.set()
+            if not release_scan.wait(3):
+                raise OSError('synthetic scan timeout')
+            return ['Akorn-ABC']
+
+        httpd = server(self.snapshot, False, 0, transport_manager=manager, ble_discover=discover)
+        worker = threading.Thread(target=httpd.serve_forever, daemon=True)
+        worker.start()
+        base = f'http://127.0.0.1:{httpd.server_port}'
+        scan_result = []
+        scan_error = []
+
+        def run_scan():
+            request = Request(
+                base + '/api/ble/scan', data=b'{}',
+                headers={'Origin': base, 'Content-Type': 'application/json', 'Sec-Fetch-Site': 'same-origin'}, method='POST',
+            )
+            try:
+                with urlopen(request, timeout=4) as response:
+                    scan_result.append(json.load(response))
+            except Exception as exc:
+                scan_error.append(exc)
+
+        scan_worker = threading.Thread(target=run_scan, daemon=True)
+        scan_worker.start()
+        try:
+            self.assertTrue(scan_started.wait(2), 'synthetic scan did not start')
+            request = Request(
+                base + '/api/profile', data=b'{"transport":"tcp","endpoint":"192.168.1.50"}',
+                headers={'Origin': base, 'Content-Type': 'application/json', 'Sec-Fetch-Site': 'same-origin'}, method='POST',
+            )
+            with self.assertRaises(HTTPError) as error:
+                urlopen(request, timeout=3)
+            self.assertEqual(error.exception.code, 409)
+            error.exception.read()
+            error.exception.close()
+            self.assertEqual(manager.switch_calls, [])
+        finally:
+            release_scan.set()
+            scan_worker.join(4)
+            httpd.shutdown()
+            httpd.server_close()
+            worker.join(3)
+        self.assertFalse(scan_worker.is_alive())
+        self.assertEqual(scan_error, [])
+        self.assertEqual(scan_result, [{'devices': ['Akorn-ABC'], 'scan_seconds': 5, 'connected': False}])
+
     def test_ble_scanner_ui_only_fills_name_and_never_auto_connects(self):
         root = Path(__file__).resolve().parents[1]
         html = (root / 'pwa' / 'index.html').read_text()
@@ -209,6 +309,10 @@ class PwaTests(unittest.TestCase):
         self.assertIn("fetch('/api/ble/scan'", script)
         self.assertIn('grillProfileEndpoint.value = name', script)
         self.assertIn('Save or connect explicitly when ready', script)
+        self.assertIn("grillProfileTransport.value = profile.transport", script)
+        self.assertIn('updateBleScannerVisibility();', script)
+        self.assertIn("latestStatusPayload?.source !== 'tcp'", script)
+        self.assertIn('Bluetooth monitoring is active. Switch to Wi-Fi', script)
         self.assertNotIn("connectGrillProfile.click()", script)
 
     def test_profile_switch_api_rejects_malformed_body_and_mqtt_or_demo_gateway_has_no_switcher(self):
@@ -483,7 +587,7 @@ class PwaTests(unittest.TestCase):
         self.assertIn("nativeUnit === 'fahrenheit' ? pit?.current_f", tracker)
         self.assertIn("localStorage?.setItem('open-akorn-pit-target-alerts-v1'", script)
         self.assertIn("Notification.permission !== 'granted'", script)
-        self.assertIn("open-akorn-shell-v20", service_worker)
+        self.assertIn("open-akorn-shell-v21", service_worker)
         self.assertIsNone(re.search(r'fetch\([^)]*(command|setTemp|fan|timer)', script, re.IGNORECASE))
 
 

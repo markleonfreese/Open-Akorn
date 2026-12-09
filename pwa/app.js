@@ -58,6 +58,7 @@ let lastConnectionGeneration = null;
 let lastGraphSampleAt = 0;
 let selectedSessionId = null;
 let latestStatusPayload = null;
+let bleScanInProgress = false;
 let preferredDisplayUnit = 'celsius';
 let chamberAlertConfig = { ...window.OpenAkornChamberDriftAlerts.DEFAULTS, enabled: false };
 let lastChamberSampleSequence = null;
@@ -465,6 +466,7 @@ function drawTemperatureChart() {
 function renderStatus(payload) {
   latestStatusPayload = payload;
   grillProfilesSection.hidden = payload?.profile_switching_available !== true;
+  updateBleScannerVisibility();
   const generation = Number.isSafeInteger(payload?.connection_generation) ? payload.connection_generation : null;
   if (generation !== null && lastConnectionGeneration !== null && generation !== lastConnectionGeneration) {
     temperatureSamples = [];
@@ -541,8 +543,22 @@ function renderSavedGrillProfiles() {
 }
 
 function updateBleScannerVisibility() {
-  bleScanner.hidden = grillProfileTransport.value !== 'ble';
-  if (bleScanner.hidden) bleScanResults.replaceChildren();
+  const profileSwitchingAvailable = latestStatusPayload?.profile_switching_available === true;
+  const bleSelected = grillProfileTransport.value === 'ble';
+  const wifiActive = latestStatusPayload?.source === 'tcp';
+  bleScanner.hidden = !bleSelected || !profileSwitchingAvailable;
+  scanBleGrills.disabled = bleScanInProgress || !wifiActive;
+  if (bleScanner.hidden) {
+    bleScanResults.replaceChildren();
+    return;
+  }
+  if (bleScanInProgress) return;
+  if (!wifiActive) {
+    bleScanResults.replaceChildren();
+    bleScanStatus.textContent = 'Bluetooth monitoring is active. Switch to Wi-Fi before scanning for nearby names.';
+  } else if (bleScanStatus.textContent.startsWith('Bluetooth monitoring is active.')) {
+    bleScanStatus.textContent = 'Scans for nearby Akorn-* names only. Finding a grill does not connect.';
+  }
 }
 
 function selectedGrillProfile() {
@@ -555,16 +571,23 @@ savedGrillProfile.addEventListener('change', () => {
   grillProfileName.value = profile.label;
   grillProfileTransport.value = profile.transport;
   grillProfileEndpoint.value = profile.endpoint;
+  grillProfileEndpoint.placeholder = profile.transport === 'tcp' ? '192.168.1.50' : 'Akorn-EXACT-NAME';
+  updateBleScannerVisibility();
   renderSavedGrillProfiles();
 });
 
 grillProfileTransport.addEventListener('change', () => {
   grillProfileEndpoint.placeholder = grillProfileTransport.value === 'tcp' ? '192.168.1.50' : 'Akorn-EXACT-NAME';
+  if (grillProfileTransport.value === 'ble' && latestStatusPayload?.source === 'tcp' && !bleScanInProgress) {
+    bleScanStatus.textContent = 'Scans for nearby Akorn-* names only. Finding a grill does not connect.';
+  }
   updateBleScannerVisibility();
 });
 
 scanBleGrills.addEventListener('click', async () => {
-  if (grillProfileTransport.value !== 'ble' || latestStatusPayload?.profile_switching_available !== true) return;
+  if (grillProfileTransport.value !== 'ble' || latestStatusPayload?.profile_switching_available !== true ||
+      latestStatusPayload?.source !== 'tcp' || bleScanInProgress) return;
+  bleScanInProgress = true;
   scanBleGrills.disabled = true;
   bleScanResults.replaceChildren();
   bleScanStatus.textContent = 'Scanning for five seconds. No device connection or pairing is started.';
@@ -576,6 +599,7 @@ scanBleGrills.addEventListener('click', async () => {
       cache: 'no-store',
     });
     if (response.status === 501) throw new Error('BLE discovery needs the optional Bleak package on this computer.');
+    if (response.status === 409) throw new Error('Bluetooth discovery is paused during Bluetooth monitoring or another profile action. Switch to Wi-Fi and try again.');
     if (!response.ok) throw new Error('Bluetooth scan failed. Check the adapter, permissions, and nearby app connections.');
     const payload = await response.json();
     const devices = Array.isArray(payload?.devices)
@@ -599,7 +623,8 @@ scanBleGrills.addEventListener('click', async () => {
   } catch (error) {
     bleScanStatus.textContent = error instanceof Error ? error.message : 'Bluetooth scan failed.';
   } finally {
-    scanBleGrills.disabled = false;
+    bleScanInProgress = false;
+    updateBleScannerVisibility();
   }
 });
 
