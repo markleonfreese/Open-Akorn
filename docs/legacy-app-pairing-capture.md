@@ -25,7 +25,7 @@ Android's current debugging guidance describes enabling HCI snoop, restarting Bl
 2. Note the local time immediately before tapping the action that starts pairing. When the app asks for the code shown on the controller, enter the displayed code once. Do not send the code in chat or include it in notes.
 3. Let the attempt finish. Record whether it succeeds, fails, or asks for Wi-Fi credentials. If it asks for a Wi-Fi password, stop before entering it; credential provisioning is a separate step and is not part of this capture.
 4. If pairing succeeds, record the time and stop. Do not change grill targets, fan, timer, power or alarm. Do not repeat pairing or explore control screens yet.
-5. Turn Bluetooth HCI snoop logging off after the attempt; restart Bluetooth again.
+5. Leave HCI snoop logging enabled until you have generated and saved the bug report below.
 
 ## Save and review privately
 
@@ -35,5 +35,6 @@ Android's current debugging guidance describes enabling HCI snoop, restarting Bl
 4. Before sharing any derived data, remove or replace pairing code/passkey (including the app's Logcat challenge line), BLE address, serial/device identifiers, SSID/password, IP, tokens, encryption keys and unrelated phone data. Never commit raw packets or captures.
 5. A useful sanitized summary contains: timestamps relative to the attempt; connection and pairing status; advertised name with a placeholder; service and characteristic UUIDs; operation types (read/write/notify); payload lengths; ACL-data presence; and only protocol fields whose secret-free meaning is confirmed. Preserve unknown payload bytes only as synthetic placeholders, not exact raw values.
 6. If a safe sanitized summary is not possible, keep the capture private and share only the visible outcome and error text with identifiers removed.
+7. After the bug report is saved, disable Bluetooth HCI snoop logging and restart Bluetooth.
 
 This is an owner-operated pairing of the official application with the owner's grill, not a bypass or impersonation. No vendor server redirection, TLS interception, credential replay, firmware change, or Open-Akorn control write is included.
