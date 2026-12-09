@@ -6,6 +6,11 @@
 - Added fake-client regressions for transient immediate failures in both discovery and state publication. They verify that discovery retries as a full retained set, state retries from a fresh snapshot, and neither case requires reconnecting the broker. The demo availability test now waits for the emitted offline state instead of relying on a short fixed delay.
 - Verification: focused MQTT bridge tests 10/10, full Python suite 135/135, Node suite 37/37, `compileall`, and `git diff --check` passed. Mosquitto and `paho-mqtt` are not installed in this environment, so this change has synthetic fake-client evidence only; the earlier loopback Mosquitto smoke predates this retry behavior. No Home Assistant registry, broker, grill or Android runtime was used.
 
+## Third-party cloud lead checked against the supplied APK — 9 Dec 2026 AWST
+
+- A public third-party Home Assistant integration reports Prime Polaris cloud research based on a different Pit Boss `pb1000d3` / A10 controller; its reference to Char-Griller is a sibling-brand hypothesis, not exact Auto-Kamado evidence. A dependency-free byte scan of both DEX files in the supplied Char-Griller 2.0.8 APK (SHA-256 `bc5983764a8802927a3d7f13b9b2c2c821b4ddb72e4df38babccd93fd1bdb4d`) found no `prime-polaris` or `grillirG` literal.
+- This rules out only those exact embedded strings. It does not establish that the APK has no cloud calls or dynamic endpoints. No request was sent to that service, no DNS/TLS interception or redirection was used, and no server was emulated. The local server feasibility note now records this as an unverified lead, not a reusable endpoint contract.
+
 ## Manual-attributed controller-code guidance — 9 Dec 2026 AWST
 
 - Android and PWA now show the official Auto-Kamado manual's possible causes/checks when the APK-derived status parser reports `ErH`, `ErP` or `ErF`. The text explicitly says a code alone does not diagnose the cause; unrecognized codes remain generic. Alarm stays unknown and controller writes remain disabled. Applicability to the owner's exact firmware is not verified.
