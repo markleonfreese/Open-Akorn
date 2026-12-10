@@ -2,7 +2,7 @@ name: Read-only tests
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, poc/local-monitor]
     paths:
       - '**.py'
       - 'pwa/**'
