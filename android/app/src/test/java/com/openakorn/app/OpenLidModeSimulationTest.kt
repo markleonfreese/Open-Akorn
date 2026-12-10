@@ -175,4 +175,15 @@ class OpenLidModeSimulationTest {
         alarm.confirmPause()
         assertEquals(OpenLidSimulationState.ALARM_ACTIVE, alarm.sample(5, 108.0, alarm = true))
     }
+
+    @Test
+    fun negativeOrRegressingElapsedTimeFailsClosed() {
+        val negative = begin()
+        assertEquals(OpenLidSimulationState.UNKNOWN, negative.sample(-1, 110.0))
+
+        val regressing = begin()
+        regressing.detectOpening()
+        regressing.confirmPause()
+        assertEquals(OpenLidSimulationState.UNKNOWN, regressing.sample(3, 108.0))
+    }
 }

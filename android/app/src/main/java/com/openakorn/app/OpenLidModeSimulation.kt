@@ -79,6 +79,10 @@ class OpenLidModeSimulation {
             state = OpenLidSimulationState.UNKNOWN
             return state
         }
+        if (sample.elapsedMillis < 0) {
+            state = OpenLidSimulationState.UNKNOWN
+            return state
+        }
         if (sample.alarmActive) {
             state = OpenLidSimulationState.ALARM_ACTIVE
             return state
@@ -90,7 +94,11 @@ class OpenLidModeSimulation {
             return state
         }
         if (previousAt != null) {
-            if (sample.elapsedMillis <= previousAt) return state
+            if (sample.elapsedMillis < previousAt) {
+                state = OpenLidSimulationState.UNKNOWN
+                return state
+            }
+            if (sample.elapsedMillis == previousAt) return state
             if (sample.elapsedMillis - previousAt > MAX_SAMPLE_GAP_MILLIS) {
                 state = OpenLidSimulationState.UNKNOWN
                 return state
