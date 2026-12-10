@@ -3,6 +3,12 @@ const detailText = document.querySelector('#detailText');
 const stateDot = document.querySelector('#stateDot');
 const ageText = document.querySelector('#ageText');
 const demoBanner = document.querySelector('#demoBanner');
+const openLidSimulationSection = document.querySelector('#openLidSimulation');
+const openLidSimulationStatus = document.querySelector('#openLidSimulationStatus');
+const openLidRunSimulationButton = document.querySelector('#openLidRunSimulation');
+const openLidUnknownAckButton = document.querySelector('#openLidUnknownAckSimulation');
+const openLidResetSimulationButton = document.querySelector('#openLidResetSimulation');
+const openLidSimulation = window.OpenAkornOpenLidMode.createSimulation();
 const installButton = document.querySelector('#installButton');
 const displayUnitPreference = document.querySelector('#displayUnitPreference');
 const copyDiagnosticsButton = document.querySelector('#copyDiagnostics');
@@ -58,6 +64,12 @@ let lastConnectionGeneration = null;
 let lastGraphSampleAt = 0;
 let selectedSessionId = null;
 let latestStatusPayload = null;
+let openLidSimulationTimer = null;
+let openLidSimulationRunning = false;
+let openLidSimulationContext = null;
+let openLidSimulationTemperatures = [];
+let openLidSimulationIndex = 0;
+let openLidSimulationAcknowledged = true;
 let bleScanInProgress = false;
 let preferredDisplayUnit = 'celsius';
 let chamberAlertConfig = { ...window.OpenAkornChamberDriftAlerts.DEFAULTS, enabled: false };
@@ -460,12 +472,155 @@ function drawTemperatureChart() {
   canvas.setAttribute('aria-label', `${archivedSamples ? 'Saved cook' : 'Temperature'} graph, ${archivedSamples ? 'archived session' : 'current page session'}. Vertical scale ${graphRange.minimumC} to ${graphRange.maximumC} degrees Celsius. ${summary}. Dashed lines show reported targets.`);
 }
 
+function openLidContext(payload) {
+  const reading = payload?.reading;
+  const generation = Number.isSafeInteger(payload?.connection_generation) ? payload.connection_generation : 0;
+  return {
+    generation,
+    profileKey: `demo:${generation}`,
+    unit: reading?.native_unit,
+    targetC: reading?.pit?.target_c,
+    pitC: reading?.pit?.current_c,
+    previousFanMode: reading?.fan_mode,
+    previousFanPercent: reading?.fan_percent,
+    alarmActive: reading?.alarm === true,
+  };
+}
+
+function canStartOpenLidSimulation(payload) {
+  const context = openLidContext(payload);
+  return (payload?.demo === true || payload?.source === 'demo') && payload?.state === 'live' &&
+    context.previousFanMode === 'auto' && ['celsius', 'fahrenheit'].includes(context.unit) &&
+    Number.isFinite(context.pitC) && Number.isFinite(context.targetC) && !context.alarmActive;
+}
+
+function cancelOpenLidSimulation(resetState) {
+  if (openLidSimulationTimer !== null) clearTimeout(openLidSimulationTimer);
+  openLidSimulationTimer = null;
+  openLidSimulationRunning = false;
+  openLidSimulationContext = null;
+  openLidSimulationTemperatures = [];
+  openLidSimulationIndex = 0;
+  if (resetState) openLidSimulation.reset();
+}
+
+function openLidSimulationMessage() {
+  switch (openLidSimulation.state) {
+    case 'WATCHING': return `Watching synthetic samples. Previous fan report: ${openLidSimulation.previousFanMode || 'unknown'}.`;
+    case 'POSSIBLE_OPEN':
+    case 'PAUSE_REQUESTED': return 'Possible lid opening — simulated pause request only.';
+    case 'PAUSE_CONFIRMED': return 'Possible opening — simulated pause acknowledged. No controller was contacted.';
+    case 'PAUSE_UNKNOWN': return 'Pause acknowledgement is unknown; simulated handback is blocked.';
+    case 'RESTORED': return `Possible closure heuristic — simulated handback to previous fan report: ${openLidSimulation.previousFanMode}. Not a live command.`;
+    case 'NOT_ELIGIBLE': return 'Not started: this exercise needs a demo-only reported Auto fan, a target and no active alarm.';
+    case 'UNKNOWN': return 'Synthetic sample was stale, invalid or changed context. Simulated fan state is unknown; no handback.';
+    case 'OVERRIDDEN': return 'Operator changed the simulated fan report. Automatic handback is cancelled.';
+    case 'LINK_LOST': return 'Demo connection ended. Simulated fan state is unknown; no handback.';
+    case 'ALARM_ACTIVE': return 'An alarm is active in the simulation. It remains independent; Open Lid Mode is blocked.';
+    default: return 'No simulated event. Start this demo only to view candidate transitions.';
+  }
+}
+
+function renderOpenLidSimulation(payload, isDemo) {
+  openLidSimulationSection.hidden = !isDemo;
+  if (!isDemo) {
+    if (openLidSimulationRunning || openLidSimulation.state !== 'IDLE') cancelOpenLidSimulation(true);
+    return;
+  }
+  openLidSimulationStatus.textContent = openLidSimulationMessage();
+  const canStart = canStartOpenLidSimulation(payload) && !openLidSimulationRunning;
+  openLidRunSimulationButton.disabled = !canStart;
+  openLidUnknownAckButton.disabled = !canStart;
+  openLidResetSimulationButton.disabled = !openLidSimulationRunning && openLidSimulation.state === 'IDLE';
+}
+
+function stopOpenLidSimulationForContext(payload) {
+  if (!openLidSimulationRunning) return false;
+  const isDemo = payload?.demo === true || payload?.source === 'demo';
+  if (!isDemo) {
+    openLidSimulation.loseConnection();
+  } else {
+    const current = openLidContext(payload);
+    const started = openLidSimulationContext;
+    const elapsedMillis = (openLidSimulationIndex + 1) * 1000;
+    if (current.alarmActive) {
+      openLidSimulation.observe({ ...started, elapsedMillis, pitC: started.pitC, fresh: true, connected: true, alarmActive: true });
+    } else if (payload?.state !== 'live' || !Number.isFinite(current.pitC)) {
+      openLidSimulation.observe({ ...started, elapsedMillis, fresh: false, connected: true });
+    } else if (current.previousFanMode !== started.previousFanMode ||
+        current.previousFanPercent !== started.previousFanPercent) {
+      if (['POSSIBLE_OPEN', 'PAUSE_REQUESTED', 'PAUSE_CONFIRMED', 'PAUSE_UNKNOWN'].includes(openLidSimulation.state)) {
+        openLidSimulation.operatorOverride();
+      } else {
+        openLidSimulation.reset();
+      }
+    } else if (current.generation !== started.generation || current.profileKey !== started.profileKey ||
+        current.unit !== started.unit || !Number.isFinite(current.targetC) ||
+        Math.abs(current.targetC - started.targetC) > 0.01) {
+      openLidSimulation.observe({ ...current, elapsedMillis, fresh: true, connected: true });
+    } else {
+      return false;
+    }
+  }
+  cancelOpenLidSimulation(false);
+  return true;
+}
+
+function startOpenLidSimulation(acknowledged) {
+  if (!canStartOpenLidSimulation(latestStatusPayload)) return;
+  cancelOpenLidSimulation(true);
+  const context = openLidContext(latestStatusPayload);
+  const state = openLidSimulation.begin(context);
+  if (state !== 'WATCHING') {
+    renderOpenLidSimulation(latestStatusPayload, true);
+    return;
+  }
+  openLidSimulationContext = context;
+  openLidSimulationTemperatures = [context.pitC, context.pitC - 1, context.pitC - 2,
+    context.pitC - 3, context.pitC - 4, context.pitC - 3, context.pitC - 2, context.pitC - 1];
+  openLidSimulationAcknowledged = acknowledged;
+  openLidSimulationRunning = true;
+
+  const playNext = () => {
+    if (stopOpenLidSimulationForContext(latestStatusPayload)) {
+      const current = latestStatusPayload;
+      renderOpenLidSimulation(current, current?.demo === true || current?.source === 'demo');
+      return;
+    }
+    const sample = {
+      elapsedMillis: (openLidSimulationIndex + 1) * 1000,
+      pitC: openLidSimulationTemperatures[openLidSimulationIndex],
+      profileKey: openLidSimulationContext.profileKey,
+      unit: openLidSimulationContext.unit,
+      targetC: openLidSimulationContext.targetC,
+      fresh: true,
+      connected: true,
+      alarmActive: false,
+    };
+    if (openLidSimulation.observe(sample) === 'POSSIBLE_OPEN') {
+      openLidSimulation.requestSimulatedPause();
+      openLidSimulation.reportSimulatedPause(openLidSimulationAcknowledged);
+    }
+    openLidSimulationIndex += 1;
+    if (openLidSimulation.state === 'PAUSE_UNKNOWN' || openLidSimulation.state === 'RESTORED' ||
+        openLidSimulationIndex >= openLidSimulationTemperatures.length) {
+      openLidSimulationRunning = false;
+      openLidSimulationTimer = null;
+    } else {
+      openLidSimulationTimer = setTimeout(playNext, 900);
+    }
+    renderOpenLidSimulation(latestStatusPayload, true);
+  };
+  playNext();
+}
+
 function renderStatus(payload) {
   latestStatusPayload = payload;
   grillProfilesSection.hidden = payload?.profile_switching_available !== true;
   updateBleScannerVisibility();
   const generation = Number.isSafeInteger(payload?.connection_generation) ? payload.connection_generation : null;
   if (generation !== null && lastConnectionGeneration !== null && generation !== lastConnectionGeneration) {
+    cancelOpenLidSimulation(true);
     temperatureSamples = [];
     lastGraphSampleAt = 0;
     selectedSessionId = null;
@@ -479,6 +634,8 @@ function renderStatus(payload) {
   if (generation !== null) lastConnectionGeneration = generation;
   const state = payload?.state || 'unavailable';
   const isDemo = payload?.demo === true || payload?.source === 'demo';
+  stopOpenLidSimulationForContext(payload);
+  renderOpenLidSimulation(payload, isDemo);
   const hasReportedReading = state === 'live' && Boolean(payload?.reading);
   const live = window.OpenAkornSessionHistory.isFreshRealReading(payload);
   const simulationReading = isDemo && hasReportedReading;
@@ -726,6 +883,13 @@ async function poll() {
     setTimeout(poll, 1200);
   }
 }
+
+openLidRunSimulationButton.addEventListener('click', () => startOpenLidSimulation(true));
+openLidUnknownAckButton.addEventListener('click', () => startOpenLidSimulation(false));
+openLidResetSimulationButton.addEventListener('click', () => {
+  cancelOpenLidSimulation(true);
+  renderOpenLidSimulation(latestStatusPayload, latestStatusPayload?.demo === true || latestStatusPayload?.source === 'demo');
+});
 
 cookTimerForm.addEventListener('submit', (event) => {
   event.preventDefault();

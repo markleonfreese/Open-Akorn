@@ -532,6 +532,7 @@ PWA_ASSETS = {
     '/session-history.js': ('session-history.js', 'text/javascript; charset=utf-8'),
     '/probe-target-alerts.js': ('probe-target-alerts.js', 'text/javascript; charset=utf-8'),
     '/chamber-drift-alerts.js': ('chamber-drift-alerts.js', 'text/javascript; charset=utf-8'),
+    '/open-lid-mode.js': ('open-lid-mode.js', 'text/javascript; charset=utf-8'),
     '/styles.css': ('styles.css', 'text/css; charset=utf-8'),
     '/manifest.webmanifest': ('manifest.webmanifest', 'application/manifest+json'),
     '/service-worker.js': ('service-worker.js', 'text/javascript; charset=utf-8'),

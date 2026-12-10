@@ -47,6 +47,20 @@ class PwaTests(unittest.TestCase):
         self.assertIn('payload.age_seconds >= 0', history)
         self.assertIn('payload.age_seconds <= MAX_FRESH_READING_AGE_SECONDS', history)
 
+    def test_open_lid_exercise_is_simulator_only_and_never_changes_live_readings(self):
+        root = Path(__file__).resolve().parents[1]
+        html = (root / 'pwa' / 'index.html').read_text()
+        app = (root / 'pwa' / 'app.js').read_text()
+        worker = (root / 'pwa' / 'service-worker.js').read_text()
+        self.assertIn('id="openLidSimulation"', html)
+        self.assertIn('simulation only', html)
+        self.assertIn('never controls a grill or changes the readings above', html)
+        self.assertLess(html.index('src="/open-lid-mode.js"'), html.index('src="/app.js"'))
+        self.assertIn("const isDemo = payload?.demo === true || payload?.source === 'demo'", app)
+        self.assertIn('openLidSimulationSection.hidden = !isDemo', app)
+        self.assertIn("'open-akorn-shell-v24'", worker)
+        self.assertIn("'/open-lid-mode.js'", worker)
+
     def test_display_unit_preference_is_local_while_graph_history_and_ha_remain_celsius(self):
         root = Path(__file__).resolve().parents[1]
         html = (root / 'pwa' / 'index.html').read_text()
@@ -58,7 +72,7 @@ class PwaTests(unittest.TestCase):
         self.assertIn("localStorage?.getItem(`open-akorn-display-unit-v1:${location.origin}`)", script)
         self.assertIn('window.OpenAkornTemperatureDisplay.format', script)
         self.assertIn('maxlength="70"', html)
-        self.assertIn("'open-akorn-shell-v23'", worker)
+        self.assertIn("'open-akorn-shell-v24'", worker)
         self.assertIn('src="/temperature-display.js"', html)
         self.assertIn("localStorage?.getItem('open-akorn-chamber-alerts-v1')", script)
         self.assertIn("const summary = ['pit', 'probe1', 'probe2']", script)
@@ -83,7 +97,7 @@ class PwaTests(unittest.TestCase):
         self.assertIn('grillProfileStatus', script)
 
     def test_app_shell_assets_are_served_but_status_is_not_cached(self):
-        for path in ('/', '/app.js', '/grill-profiles.js', '/session-history.js', '/temperature-display.js', '/controller-message-help.js', '/probe-target-alerts.js', '/chamber-drift-alerts.js', '/styles.css', '/service-worker.js',
+        for path in ('/', '/app.js', '/grill-profiles.js', '/session-history.js', '/temperature-display.js', '/controller-message-help.js', '/probe-target-alerts.js', '/chamber-drift-alerts.js', '/open-lid-mode.js', '/styles.css', '/service-worker.js',
                      '/icon.svg', '/icon-192.png', '/icon-512.png'):
             with self.subTest(path=path), urlopen(self.base + path, timeout=3) as response:
                 self.assertEqual(response.status, 200)
@@ -604,7 +618,7 @@ class PwaTests(unittest.TestCase):
         self.assertIn("nativeUnit === 'fahrenheit' ? pit?.current_f", tracker)
         self.assertIn("localStorage?.setItem('open-akorn-pit-target-alerts-v1'", script)
         self.assertIn("Notification.permission !== 'granted'", script)
-        self.assertIn("open-akorn-shell-v23", service_worker)
+        self.assertIn("open-akorn-shell-v24", service_worker)
         self.assertIsNone(re.search(r'fetch\([^)]*(command|setTemp|fan|timer)', script, re.IGNORECASE))
 
 

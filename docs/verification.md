@@ -1,5 +1,11 @@
 # Verification — 28 Nov 2026 AWST
 
+## PWA Open Lid Mode parity — 10 Dec 2026 AWST
+
+- Extended the simulator-only exercise to the PWA demo. The card is hidden for live sources, requires synthetic Auto/target/no-alarm eligibility, and runs its candidate sequence separately from displayed readings, history and grill controls. Android and Node now consume the same `simulation-fixtures/open-lid-mode.csv` scenarios.
+- Local evidence on PR #1 source head `d274fb0903cb2caf483b70bac3d99048a1cd7036`: Python suite 137/137, Node suite 47/47, Python compileall, PWA JavaScript syntax checks and `git diff --check` passed. Local browser preview at `127.0.0.1:18081` showed the simulator only in demo mode; confirmed simulated handback and unknown-ack blocked states. Preview server stopped after verification.
+- Android Gradle tests were not run: this Mac has no Java runtime, and no JDK was found in the standard Java or Android Studio locations. CI must verify the Kotlin shared-fixture test. This is synthetic UI/runtime evidence only; no grill, Android device or human cooking acceptance was involved.
+
 ## Exact current Android owner preview — 9 Dec 2026 AWST
 
 - Current PR docs head `08a703ba48e6a0594562d263fd22460f5c6b0615` passed exact-head CI [48319398030](https://github.com/markleonfreese/Open-Akorn/actions/runs/48319398030): Python 3.11/3.13, Android unit tests, lint and debug APK packaging. Android source is unchanged from source head `308270da16eb7e2549efbd5717d63736857f95bf`.

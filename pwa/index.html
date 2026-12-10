@@ -66,6 +66,15 @@
 
     <div id="demoBanner" class="demo-banner" hidden>SIMULATION — these values are a fixture, not a grill.</div>
 
+    <section id="openLidSimulation" class="probe-alerts" aria-labelledby="openLidSimulationHeading" hidden>
+      <h2 id="openLidSimulationHeading">Open Lid Mode · simulation only</h2>
+      <p>A synthetic falling/rising temperature sequence exercises candidate states. The rules are not validated for cooking. This demo never controls a grill or changes the readings above.</p>
+      <p id="openLidSimulationStatus" role="status" aria-live="polite">No simulated event. Start this demo only to view candidate transitions.</p>
+      <button id="openLidRunSimulation" type="button">Run simulated opening and recovery</button>
+      <button id="openLidUnknownAckSimulation" class="secondary-button" type="button">Run with unknown pause acknowledgement</button>
+      <button id="openLidResetSimulation" class="secondary-button" type="button">Reset simulation</button>
+    </section>
+
     <section class="pit-panel" aria-labelledby="pitLabel">
       <div class="panel-heading">
         <div>
@@ -203,6 +212,7 @@
   <script src="/session-history.js" defer></script>
   <script src="/probe-target-alerts.js" defer></script>
   <script src="/chamber-drift-alerts.js" defer></script>
+  <script src="/open-lid-mode.js" defer></script>
   <script src="/temperature-display.js" defer></script>
   <script src="/controller-message-help.js" defer></script>
   <script src="/app.js" defer></script>

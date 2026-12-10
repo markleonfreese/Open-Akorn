@@ -2,9 +2,56 @@ package com.openakorn.app
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 
 class OpenLidModeSimulationTest {
+    @Test
+    fun sharedOpenLidFixturesMatchTheAndroidStateMachine() {
+        val root = File(requireNotNull(System.getProperty("openAkornRoot")))
+        val rows = File(root, "simulation-fixtures/open-lid-mode.csv").readLines().drop(1)
+        assertTrue(rows.isNotEmpty())
+        val scenarios = rows.map { it.split(',')[0] }.distinct()
+        assertEquals(8, scenarios.size)
+
+        scenarios.forEach { scenario ->
+            val simulation = OpenLidModeSimulation()
+            rows.filter { it.split(',')[0] == scenario }.forEach { line ->
+                val columns = line.split(',')
+                assertEquals("$scenario fixture column count", 13, columns.size)
+                val state = when (columns[1]) {
+                    "begin" -> simulation.begin(
+                        previousFanMode = columns[4].ifEmpty { null },
+                        previousFanPercent = null,
+                        profileKey = columns[5],
+                        unit = columns[6],
+                        targetC = columns[7].ifEmpty { null }?.toDouble(),
+                        alarmActive = columns[10] == "true",
+                    )
+                    "observe" -> simulation.observe(
+                        OpenLidSimulationSample(
+                            elapsedMillis = columns[2].toLong(),
+                            pitC = columns[3].toDouble(),
+                            profileKey = columns[5].ifEmpty { "demo" },
+                            unit = columns[6].ifEmpty { "celsius" },
+                            targetC = columns[7].ifEmpty { "110" }.toDouble(),
+                            fresh = columns[8] != "false",
+                            connected = columns[9] != "false",
+                            alarmActive = columns[10] == "true",
+                        ),
+                    )
+                    "pause" -> simulation.requestSimulatedPause()
+                    "ack" -> simulation.reportSimulatedPause(columns[11] == "true")
+                    "override" -> simulation.operatorOverride()
+                    "disconnect" -> simulation.loseConnection()
+                    else -> error("Unknown shared Open Lid fixture action: ${columns[1]}")
+                }
+                assertEquals("$scenario ${columns[1]} at ${columns[2].ifEmpty { "start" }}", columns[12], state.name)
+            }
+        }
+    }
+
     private fun begin(
         fanMode: String? = "auto",
         alarm: Boolean = false,
