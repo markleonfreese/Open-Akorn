@@ -128,6 +128,17 @@ class OpenLidModeSimulationTest {
     }
 
     @Test
+    fun nonFiniteTemperatureSamplesCannotTriggerAutomaticHandback() {
+        listOf(Double.NaN, Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY).forEach { invalidTemperature ->
+            val simulation = begin()
+            simulation.detectOpening()
+            simulation.confirmPause()
+
+            assertEquals(OpenLidSimulationState.UNKNOWN, simulation.sample(5, invalidTemperature))
+        }
+    }
+
+    @Test
     fun contextChangesAndLargeGapsNeverRestore() {
         val profile = begin()
         profile.detectOpening()
