@@ -88,6 +88,18 @@ class OpenLidModeSimulationTest {
     }
 
     @Test
+    fun duplicateTimestampDuringRecoveryDoesNotCountAsADistinctRise() {
+        val simulation = begin()
+        simulation.detectOpening()
+        simulation.confirmPause()
+
+        assertEquals(OpenLidSimulationState.PAUSE_CONFIRMED, simulation.sample(5, 108.0))
+        assertEquals(OpenLidSimulationState.PAUSE_CONFIRMED, simulation.sample(5, 109.0))
+        assertEquals(OpenLidSimulationState.PAUSE_CONFIRMED, simulation.sample(6, 109.0))
+        assertEquals(OpenLidSimulationState.RESTORED, simulation.sample(7, 110.0))
+    }
+
+    @Test
     fun unacknowledgedPauseAndOperatorOverrideNeverRestoreAutomatically() {
         val unacknowledged = begin()
         unacknowledged.detectOpening()
