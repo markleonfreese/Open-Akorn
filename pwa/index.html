@@ -35,7 +35,45 @@
       <span id="diagnosticsStatus" role="status" aria-live="polite">Addresses and Bluetooth names are excluded.</span>
     </section>
 
+    <section id="grillProfiles" class="grill-profiles" aria-labelledby="grillProfilesHeading" hidden>
+      <h2 id="grillProfilesHeading">Saved grills</h2>
+      <p>Profiles stay in this browser. Saving or selecting one does not connect; Connect closes the previous read-only session first.</p>
+      <label for="savedGrillProfile">Saved profile</label>
+      <select id="savedGrillProfile"><option value="">Choose a saved grill</option></select>
+      <div class="profile-editor">
+        <label for="grillProfileName">Name</label>
+        <input id="grillProfileName" type="text" maxlength="32" autocomplete="off" placeholder="Backyard grill">
+        <label for="grillProfileTransport">Connection</label>
+        <select id="grillProfileTransport">
+          <option value="tcp">Wi-Fi · private IP</option>
+          <option value="ble">Bluetooth · advertised name</option>
+        </select>
+        <label for="grillProfileEndpoint">Private IP or Akorn name</label>
+        <input id="grillProfileEndpoint" type="text" maxlength="70" autocomplete="off" spellcheck="false" placeholder="192.168.1.50">
+      </div>
+      <div id="bleScanner" class="ble-scanner" hidden>
+        <button id="scanBleGrills" class="secondary-button" type="button">Find nearby Bluetooth grills</button>
+        <p id="bleScanStatus" role="status" aria-live="polite">Scans for nearby Akorn-* names only. Finding a grill does not connect.</p>
+        <div id="bleScanResults" class="ble-scan-results" role="group" aria-label="Nearby AKORN Bluetooth grills"></div>
+      </div>
+      <div class="profile-actions">
+        <button id="saveGrillProfile" type="button">Save profile</button>
+        <button id="connectGrillProfile" class="secondary-button" type="button">Connect to selected grill</button>
+        <button id="forgetGrillProfile" class="secondary-button" type="button">Forget selected</button>
+      </div>
+      <p id="grillProfileStatus" role="status" aria-live="polite">Connect one grill at a time. The gateway accepts explicit private IPs or Akorn-* names only.</p>
+    </section>
+
     <div id="demoBanner" class="demo-banner" hidden>SIMULATION — these values are a fixture, not a grill.</div>
+
+    <section id="openLidSimulation" class="probe-alerts" aria-labelledby="openLidSimulationHeading" hidden>
+      <h2 id="openLidSimulationHeading">Open Lid Mode · simulation only</h2>
+      <p>A synthetic falling/rising temperature sequence exercises candidate states. The rules are not validated for cooking. This demo never controls a grill or changes the readings above.</p>
+      <p id="openLidSimulationStatus" role="status" aria-live="polite">No simulated event. Start this demo only to view candidate transitions.</p>
+      <button id="openLidRunSimulation" type="button">Run simulated opening and recovery</button>
+      <button id="openLidUnknownAckSimulation" class="secondary-button" type="button">Run with unknown pause acknowledgement</button>
+      <button id="openLidResetSimulation" class="secondary-button" type="button">Reset simulation</button>
+    </section>
 
     <section class="pit-panel" aria-labelledby="pitLabel">
       <div class="panel-heading">
@@ -64,6 +102,12 @@
         <span class="unit temperature-unit">°C</span>
         <p class="target-line">Target <strong id="probe2Target">—</strong> <span class="temperature-unit">°C</span></p>
       </article>
+    </section>
+
+    <section class="probe-alerts" aria-labelledby="pitTargetAlertHeading">
+      <h2 id="pitTargetAlertHeading">Grill target alert</h2>
+      <button id="enablePitTargetAlert" class="secondary-button" type="button" hidden>Enable grill target alert</button>
+      <p id="pitTargetAlertNote">Optional local notice when a fresh connected pit reading crosses the controller-reported grill target. The page must stay active and connected. Does not change the target.</p>
     </section>
 
     <section class="probe-alerts" aria-labelledby="probeAlertsHeading">
@@ -104,6 +148,7 @@
         <span class="status-label">Controller timer</span>
         <strong id="controllerTimerStatus">Not reported</strong>
       </div>
+      <p id="controllerMessageHelp" class="status-help" hidden></p>
     </section>
 
     <section class="display-unit-panel" aria-labelledby="displayUnitHeading">
@@ -132,7 +177,7 @@
 
     <section class="temperature-history" aria-labelledby="temperatureHistoryHeading">
       <h2 id="temperatureHistoryHeading">Temperature graph</h2>
-      <p id="temperatureGraphNote">°C · fresh samples from this connection. Gaps stay visible.</p>
+      <p id="temperatureGraphNote">°C · vertical axis scales to recorded temperatures. Gaps stay visible.</p>
       <canvas id="temperatureChart" height="210" role="img" aria-label="Temperature graph. Waiting for fresh samples."></canvas>
       <ul class="chart-legend" aria-label="Graph lines">
         <li><span class="legend-pit"></span>Pit</li>
@@ -163,10 +208,13 @@
     </aside>
     <footer>Local gateway only · no account or cloud · live status is never cached</footer>
   </main>
+  <script src="/grill-profiles.js" defer></script>
   <script src="/session-history.js" defer></script>
   <script src="/probe-target-alerts.js" defer></script>
   <script src="/chamber-drift-alerts.js" defer></script>
+  <script src="/open-lid-mode.js" defer></script>
   <script src="/temperature-display.js" defer></script>
+  <script src="/controller-message-help.js" defer></script>
   <script src="/app.js" defer></script>
 </body>
 </html>

@@ -3,6 +3,7 @@ package com.openakorn.app
 import android.content.SharedPreferences
 import java.nio.charset.StandardCharsets
 import java.security.MessageDigest
+import java.util.Locale
 
 enum class DisplayUnit(val key: String, val label: String, val suffix: String) {
     CELSIUS("c", "Celsius", "°C"),
@@ -25,17 +26,31 @@ internal fun temperatureForDisplay(
     nativeUnit: String,
     displayUnit: DisplayUnit,
 ): Double? {
-    if (valueC == null || !valueC.isFinite()) {
-        return valueF?.toDouble()?.takeIf {
-            displayUnit == DisplayUnit.FAHRENHEIT && nativeUnit == "fahrenheit"
-        }
-    }
     return when {
-        displayUnit == DisplayUnit.FAHRENHEIT && nativeUnit == "fahrenheit" && valueF != null ->
-            valueF.toDouble()
-        displayUnit == DisplayUnit.CELSIUS && nativeUnit == "celsius" -> valueC
-        else -> displayUnit.fromCelsius(valueC)
+        displayUnit == DisplayUnit.FAHRENHEIT && nativeUnit == "fahrenheit" -> valueF?.toDouble()
+        displayUnit == DisplayUnit.CELSIUS && nativeUnit == "celsius" ->
+            valueC?.takeIf(Double::isFinite)
+        else -> valueC?.takeIf(Double::isFinite)?.let(displayUnit::fromCelsius)
     }
+}
+
+/** Native whole-degree readings stay whole; converted display values retain one decimal. */
+internal fun temperatureDisplayFractionDigits(
+    nativeUnit: String,
+    displayUnit: DisplayUnit,
+): Int = if (
+    (nativeUnit == "fahrenheit" && displayUnit == DisplayUnit.FAHRENHEIT) ||
+    (nativeUnit == "celsius" && displayUnit == DisplayUnit.CELSIUS)
+) 0 else 1
+
+internal fun formatTemperatureForDisplay(
+    valueC: Double?,
+    valueF: Int?,
+    nativeUnit: String,
+    displayUnit: DisplayUnit,
+    locale: Locale = Locale.getDefault(),
+): String? = temperatureForDisplay(valueC, valueF, nativeUnit, displayUnit)?.let { value ->
+    String.format(locale, "%.${temperatureDisplayFractionDigits(nativeUnit, displayUnit)}f", value)
 }
 
 /** Per-grill display choices are local only; canonical telemetry remains Celsius. */

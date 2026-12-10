@@ -13,7 +13,7 @@ class SharedFixtureTests(unittest.TestCase):
     def test_all_shared_status_fixtures(self):
         with FIXTURES.open(newline='', encoding='utf-8') as handle:
             rows = list(csv.DictReader(handle))
-        self.assertEqual(len(rows), 12)
+        self.assertEqual(len(rows), 13)
         self.assertTrue(all(None not in row for row in rows))
         allowed_provenance = {
             'synthetic-apk-derived-2.0.8',
@@ -44,6 +44,7 @@ class SharedFixtureTests(unittest.TestCase):
                 self.assertEqual(expected_alarm, reading['alarm'])
                 self.assertEqual(fixture['fan_mode'] or None, reading['fan_mode'])
                 self.assertEqual(self.integer(fixture['fan_percent']), reading['fan_percent'])
+                self.assertEqual(self.integer(fixture['fan_raw']), reading['fan_raw'])
                 self.assertEqual(fixture['native_unit'] or None, reading['native_unit'])
                 self.assertEqual(fixture['controller_state'] or None, reading['controller_state'])
                 self.assertEqual(fixture['timer_raw'] or None, reading['timer_raw'])

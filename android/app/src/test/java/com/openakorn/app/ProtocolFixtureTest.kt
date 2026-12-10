@@ -19,7 +19,7 @@ class ProtocolFixtureTest {
     fun sharedProtocolFixturesMatchTheNormalizedContract() {
         val root = File(requireNotNull(System.getProperty("openAkornRoot")))
         val rows = File(root, "protocol-fixtures/status.csv").readLines().drop(1)
-        assertEquals(12, rows.size)
+        assertEquals(13, rows.size)
 
         rows.forEach { line ->
             val columns = line.split(',')
@@ -62,6 +62,7 @@ class ProtocolFixtureTest {
             assertEquals("$name alarm", columns[15].ifEmpty { null }?.toBoolean(), reading.alarm)
             assertEquals("$name fan mode", columns[16].ifEmpty { null }, reading.fanMode)
             assertEquals("$name fan percent", nullableInt(columns[17]), reading.fanPercent)
+            assertEquals("$name fan raw", nullableInt(columns[20]), reading.fanRaw)
             assertEquals("$name controller timer minutes", nullableInt(columns[18]), reading.controllerTimerMinutes)
             assertEquals("$name controller message code", columns[19].ifEmpty { null }, reading.controllerErrorCode)
         }
@@ -107,6 +108,19 @@ class ProtocolFixtureTest {
         assertEquals(1, assembler.accept(
             AkornProtocol.fromHex(AkornProtocol.BLE_STATUS_HEADER_HEX + "006900e110000045006003e81000100010321100"),
         ).size)
+    }
+
+    @Test
+    fun bleFrameAssemblerResetDiscardsPreviousSessionFragment() {
+        val assembler = BleStatusFrameAssembler()
+        val frame = AkornProtocol.fromHex(
+            AkornProtocol.BLE_STATUS_HEADER_HEX + "006900e110000045006003e81000100010321100",
+        )
+        assertEquals(0, assembler.accept(frame.copyOfRange(0, 15)).size)
+
+        assembler.reset()
+
+        assertEquals(listOf(AkornProtocol.decodeBle(frame)), assembler.accept(frame))
     }
 
     @Test

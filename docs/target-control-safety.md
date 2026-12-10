@@ -10,6 +10,8 @@ Open-Akorn's current Celsius/Fahrenheit control is a display preference only. It
 
 Status: **requirements only; no target command path is implemented and no command has been transmitted.** On 5 Dec 2026 the owner explicitly requested supervised command testing and reported that the grill is powered on but will remain empty, with no fuel or fire. This authorization and stated condition are recorded; they do not supply the missing exact firmware identification, physical cold-grill telemetry acceptance, verified command acknowledgement/range semantics, or independent protocol review below. The current app is monitoring-only. The original controller remains responsible for regulation, alarms and every hardware interlock.
 
+The manufacturer's [Auto-Kamado manual](https://chargrilleraustralia.com.au/wp-content/uploads/2026/03/E6480_Auto-Kamado_E_A.2_11-15-22.pdf#page=36) states that manual fan speed (0–100) overrides temperature automation and that more fan power produces more flame and heat. This makes fan writes control-loop changes, not passive accessory tests. The owner's stated no-fuel test condition is useful context, but it does not validate packet semantics or authorize a write path for later fuel-loaded use.
+
 ## Scope
 
 This note defines conditions for a possible future, explicitly approved pit-temperature and food-probe target interface. It does not authorize implementation or operation. Any scope involving fan mode/speed, power, controller reset, timer commands, alarm silencing, Wi-Fi provisioning, OTA, bypassing interlocks or remote/cloud control requires a separate safety and approval review; these functions remain excluded.

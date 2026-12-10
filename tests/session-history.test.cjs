@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { createSessionHistory, STORAGE_KEY } = require('../pwa/session-history.js');
+const { createSessionHistory, isFreshRealReading, STORAGE_KEY } = require('../pwa/session-history.js');
 
 function memoryStorage(initial = null) {
   let value = initial;
@@ -17,9 +17,27 @@ function livePayload(source = 'tcp', current = 100) {
     source,
     demo: false,
     state: 'live',
+    age_seconds: 0,
     reading: { pit: probe(current), probe1: probe(current - 30), probe2: probe(current - 20) },
   };
 }
+
+test('fresh real reading contract requires supported transport and age from zero through five seconds', () => {
+  for (const age of [0, 5]) {
+    assert.equal(isFreshRealReading({ ...livePayload(), age_seconds: age }), true);
+  }
+  for (const age of [-0.01, 5.01, Infinity, NaN, undefined]) {
+    assert.equal(isFreshRealReading({ ...livePayload(), age_seconds: age }), false);
+  }
+  for (const invalid of [
+    { ...livePayload(), demo: true },
+    { ...livePayload(), state: 'stale' },
+    { ...livePayload(), source: 'unknown' },
+    { ...livePayload(), reading: null },
+  ]) {
+    assert.equal(isFreshRealReading(invalid), false);
+  }
+});
 
 test('local history stores only fresh real readings and excludes simulation', () => {
   const storage = memoryStorage();
@@ -37,6 +55,14 @@ test('local history stores only fresh real readings and excludes simulation', ()
   assert.equal(session.samples[1].values.pit.current, 120);
   assert.equal(session.samples[1].offsetMs, 60_000);
   assert.equal(JSON.parse(storage.value()).length, 1);
+});
+
+test('history refuses stale, future-dated and unaged readings', () => {
+  for (const age of [5.01, -1, undefined]) {
+    const history = createSessionHistory(memoryStorage());
+    assert.equal(history.record({ ...livePayload(), age_seconds: age }, 10_000), false);
+    assert.deepEqual(history.list(), []);
+  }
 });
 
 test('changing transport closes the prior session and starts a new local record', () => {

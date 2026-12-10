@@ -3,8 +3,16 @@
   const MAX_SESSIONS = 8;
   const MAX_SAMPLES = 720;
   const SAMPLE_INTERVAL_MS = 60_000;
+  const MAX_FRESH_READING_AGE_SECONDS = 5;
   const MIN_C = -17.8;
   const MAX_C = 398.9;
+
+  function isFreshRealReading(payload) {
+    return payload?.state === 'live' && payload?.demo !== true &&
+      ['tcp', 'ble'].includes(payload?.source) &&
+      Number.isFinite(payload?.age_seconds) && payload.age_seconds >= 0 &&
+      payload.age_seconds <= MAX_FRESH_READING_AGE_SECONDS && Boolean(payload?.reading);
+  }
 
   function validTemperature(value) {
     return typeof value === 'number' && Number.isFinite(value) && value >= MIN_C && value <= MAX_C
@@ -110,7 +118,7 @@
 
     function record(payload, now = Date.now()) {
       const reading = payload?.reading;
-      if (payload?.demo === true || payload?.state !== 'live' || !reading) {
+      if (!isFreshRealReading(payload)) {
         return finish(now);
       }
       const source = payload.source === 'tcp' || payload.source === 'ble' ? payload.source : null;
@@ -172,6 +180,6 @@
     };
   }
 
-  global.OpenAkornSessionHistory = { createSessionHistory, toCsv, STORAGE_KEY };
+  global.OpenAkornSessionHistory = { createSessionHistory, isFreshRealReading, toCsv, STORAGE_KEY };
   if (typeof module !== 'undefined' && module.exports) module.exports = global.OpenAkornSessionHistory;
 }(globalThis));

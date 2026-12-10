@@ -24,6 +24,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.provider.Settings
 import android.view.View
 import android.view.ViewGroup
 import android.text.InputType
@@ -51,11 +52,13 @@ class MainActivity : Activity() {
     private val store = TelemetryStore()
     private val sessionGate = TransportSessionGate()
     private val probeTargetAlertTracker = ProbeTargetAlertTracker()
+    private val pitTargetAlertTracker = PitTargetAlertTracker()
     private val chamberDriftAlertTracker = ChamberDriftAlertTracker()
     private val localPreferences by lazy { getSharedPreferences("open_akorn_local", MODE_PRIVATE) }
     private val grillProfiles by lazy {
         LocalGrillProfiles(localPreferences)
     }
+    private val lastConnection by lazy { LastConnectionPreferences(localPreferences) }
     private val displayUnits by lazy { DisplayUnitPreferences(localPreferences) }
     private var displayConnectionKey = "display_unit_demo"
     private val cookSessions by lazy {
@@ -80,21 +83,37 @@ class MainActivity : Activity() {
     private lateinit var fanStatusText: TextView
     private lateinit var alarmStatusText: TextView
     private lateinit var controllerMessageStatusText: TextView
+    private lateinit var controllerMessageHelpText: TextView
     private lateinit var controllerTimerStatusText: TextView
     private lateinit var nativeUnitText: TextView
     private lateinit var cookTimerText: TextView
     private lateinit var temperatureGraph: TemperatureGraphView
+    private lateinit var openLidSimulationCard: View
+    private lateinit var openLidSimulationStatus: TextView
+    private lateinit var openLidRunSimulationButton: Button
+    private lateinit var openLidUnknownAckButton: Button
+    private lateinit var openLidOperatorOverrideButton: Button
+    private lateinit var openLidLinkLossButton: Button
+    private val openLidSimulation = OpenLidModeSimulation()
+    private var openLidCycleRunnable: Runnable? = null
+    private var openLidCycleTemperatures: List<Double> = emptyList()
+    private var openLidCycleAcknowledged = true
+    private var openLidSimulationGeneration = 0
+    private var demoBaselineReading: TelemetryReading? = null
     private val cookTimer = LocalCookTimer()
     private val temperatureHistory = TemperatureHistory()
     private var timerFinishAnnounced = false
     private var timerNotificationScheduled = false
     private var probeTargetAlertsEnabled = false
     private var requestProbeTargetAlertsAfterPermission = false
+    private var pitTargetAlertsEnabled = false
+    private var requestPitTargetAlertsAfterPermission = false
     private var requestChamberAlertsAfterPermission = false
     private var requestChamberTestAfterPermission = false
     private var chamberAlertsEnabled = false
     private var chamberAlertConfig = ChamberAlertConfig()
     private lateinit var probeTargetAlertsButton: Button
+    private lateinit var pitTargetAlertsButton: Button
     private lateinit var ipInput: EditText
     private lateinit var bleNameInput: EditText
 
@@ -109,8 +128,13 @@ class MainActivity : Activity() {
     private var pendingBleName: String? = null
     private var pendingBleDiscovery = false
     private var bleConnectionAttempts = 0
+    private var bleAutoReconnectAttempts = 0
+    private var bleAutoReconnectRunnable: Runnable? = null
     private var lastConnectionTransport: GrillProfileTransport? = null
     private var reconnectWhenForeground = false
+    private var activityInForeground = false
+    private var monitoringServiceStarted = false
+    private var resumeReadOnlySessionOnStart = false
     private var demoReading: TelemetryReading? = null
     private var pendingCookSessionCsv: String? = null
     @Volatile private var activeSource = "none"
@@ -118,7 +142,23 @@ class MainActivity : Activity() {
     private val renderTick = object : Runnable {
         override fun run() {
             render()
-            handler.postDelayed(this, 1_000L)
+            val staleBle = BleReconnectPolicy.shouldReconnectForStaleStatus(
+                source = activeSource,
+                state = store.snapshot(SystemClock.elapsedRealtime()).state,
+                hasGatt = bleGatt != null,
+                monitoringServiceStarted = monitoringServiceStarted,
+            )
+            if (staleBle) {
+                bleGatt?.let {
+                    failGatt(
+                        it,
+                        "Bluetooth status stopped updating.",
+                        retryable = true,
+                        errorCode = "ble-status-stale",
+                    )
+                }
+            }
+            handler.postDelayed(this, if (activityInForeground) 1_000L else BACKGROUND_RENDER_INTERVAL_MS)
         }
     }
 
@@ -136,7 +176,7 @@ class MainActivity : Activity() {
         override fun onConnectionStateChange(gatt: BluetoothGatt, status: Int, newState: Int) {
             if (!isCurrentGatt(gatt)) return
             if (status != BluetoothGatt.GATT_SUCCESS) {
-                failGatt(gatt, "Bluetooth connection ended. Tap Connect to retry.")
+                failGatt(gatt, "Bluetooth connection ended.", retryable = true)
                 return
             }
             if (newState == BluetoothProfile.STATE_CONNECTED) {
@@ -156,8 +196,8 @@ class MainActivity : Activity() {
                     if (bleGatt === gatt) {
                         bleGatt = null
                         store.disconnect("ble", demo = false)
-                        showDetail("Bluetooth disconnected. Tap Connect to retry.")
                         closeGatt(gatt)
+                        scheduleBleReconnect("Bluetooth disconnected.")
                     }
                 }
             }
@@ -166,7 +206,7 @@ class MainActivity : Activity() {
         override fun onMtuChanged(gatt: BluetoothGatt, mtu: Int, status: Int) {
             if (!isCurrentGatt(gatt)) return
             if (status != BluetoothGatt.GATT_SUCCESS || mtu < AkornProtocol.MIN_BLE_MTU) {
-                failGatt(gatt, "The controller did not negotiate the packet size needed for status notifications.")
+                failGatt(gatt, "The controller did not negotiate the packet size needed for status updates.")
                 return
             }
             if (!hasBlePermissions()) {
@@ -196,9 +236,10 @@ class MainActivity : Activity() {
                 val service = gatt.getService(serviceUuid)
                 val characteristic = service?.getCharacteristic(statusUuid)
                 val descriptor = characteristic?.getDescriptor(cccdUuid)
-                if (characteristic == null || descriptor == null ||
-                    characteristic.properties and BluetoothGattCharacteristic.PROPERTY_NOTIFY == 0
-                ) {
+                val subscriptionMode = characteristic?.let {
+                    BleStatusSubscription.modeFor(it.properties)
+                }
+                if (characteristic == null || descriptor == null || subscriptionMode == null) {
                     failGatt(gatt, "The expected read-only AKORN status characteristic was not found.")
                     return
                 }
@@ -207,15 +248,15 @@ class MainActivity : Activity() {
                     return
                 }
                 val accepted = if (Build.VERSION.SDK_INT >= 33) {
-                    gatt.writeDescriptor(descriptor, BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE) ==
+                    gatt.writeDescriptor(descriptor, BleStatusSubscription.descriptorValue(subscriptionMode)) ==
                         BluetoothStatusCodes.SUCCESS
                 } else {
                     @Suppress("DEPRECATION")
-                    descriptor.value = BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
+                    descriptor.value = BleStatusSubscription.descriptorValue(subscriptionMode)
                     @Suppress("DEPRECATION")
                     gatt.writeDescriptor(descriptor)
                 }
-                if (!accepted) failGatt(gatt, "Could not enable read-only status notifications.")
+                if (!accepted) failGatt(gatt, "Could not enable read-only status updates.")
             } catch (_: SecurityException) {
                 failGatt(gatt, "Bluetooth permission was revoked.")
             }
@@ -224,7 +265,7 @@ class MainActivity : Activity() {
         override fun onDescriptorWrite(gatt: BluetoothGatt, descriptor: BluetoothGattDescriptor, status: Int) {
             if (!isCurrentGatt(gatt)) return
             if (descriptor.uuid == cccdUuid && status != BluetoothGatt.GATT_SUCCESS) {
-                failGatt(gatt, "Could not enable read-only status notifications.")
+                failGatt(gatt, "Could not enable read-only status updates.")
             } else if (descriptor.uuid == cccdUuid) {
                 handler.post {
                     if (isCurrentGatt(gatt)) showDetail("Subscribed to status only. Waiting for a fresh reading…")
@@ -250,14 +291,38 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
         bindViews()
+        val previousConnection = lastConnection.load()
+        previousConnection?.let { previous ->
+            lastConnectionTransport = previous.transport
+            when (previous.transport) {
+                GrillProfileTransport.WIFI_TCP -> ipInput.setText(previous.endpoint)
+                GrillProfileTransport.BLUETOOTH -> bleNameInput.setText(previous.endpoint)
+            }
+        }
+        resumeReadOnlySessionOnStart = ReadOnlyResumePolicy.shouldResume(
+            resumeIntent = localPreferences.getBoolean(RESUME_READ_ONLY_SESSION_KEY, false),
+            connection = previousConnection,
+            savedProcessId = savedInstanceState?.getString(PROCESS_INSTANCE_STATE_KEY),
+            currentProcessId = PROCESS_INSTANCE_ID,
+            savedBootCount = localPreferences.getInt(RESUME_BOOT_COUNT_KEY, -1).takeIf { it >= 0 },
+            currentBootCount = currentBootCount(),
+            savedActivitySession = savedInstanceState?.getBoolean(ACTIVITY_SESSION_STATE_KEY) == true,
+        )
         probeTargetAlertsEnabled = localPreferences.getBoolean("probe_target_alerts_v1", false)
+        pitTargetAlertsEnabled = localPreferences.getBoolean("pit_target_alerts_v1", false)
         probeTargetAlertsButton.setOnClickListener { toggleProbeTargetAlerts() }
+        pitTargetAlertsButton.setOnClickListener { togglePitTargetAlerts() }
         chamberAlertsEnabled = localPreferences.getBoolean("chamber_alerts_enabled_v1", false) && LIVE_CHAMBER_ALERTS_PROTOCOL_VALIDATED
         chamberAlertConfig = loadChamberAlertConfig()
         findViewById<Button>(R.id.chamberAlertsButton).setOnClickListener { promptChamberAlertConfig() }
         findViewById<Button>(R.id.testChamberAlertButton).setOnClickListener { sendChamberAlertTest() }
         findViewById<Button>(R.id.demoButton).setOnClickListener { startDemo() }
         findViewById<Button>(R.id.demoSettingsButton).setOnClickListener { promptDemoScenario() }
+        openLidRunSimulationButton.setOnClickListener { startOpenLidDemoCycle(acknowledged = true) }
+        openLidUnknownAckButton.setOnClickListener { startOpenLidDemoCycle(acknowledged = false) }
+        openLidOperatorOverrideButton.setOnClickListener { simulateOpenLidOperatorOverride() }
+        openLidLinkLossButton.setOnClickListener { simulateOpenLidLinkLoss() }
+        findViewById<Button>(R.id.openLidResetButton).setOnClickListener { resetOpenLidDemo() }
         findViewById<Button>(R.id.disconnectButton).setOnClickListener { stopCurrentTransport("Disconnected.") }
         findViewById<Button>(R.id.exportDiagnosticsButton).setOnClickListener { shareSanitisedDiagnostics() }
         findViewById<Button>(R.id.quickReconnectButton).setOnClickListener {
@@ -289,22 +354,47 @@ class MainActivity : Activity() {
 
     override fun onStart() {
         super.onStart()
+        activityInForeground = true
         handler.removeCallbacks(renderTick)
         handler.post(renderTick)
         if (reconnectWhenForeground) {
             reconnectWhenForeground = false
             handler.post { reconnectSelectedTransport() }
+        } else if (resumeReadOnlySessionOnStart) {
+            resumeReadOnlySessionOnStart = false
+            showDetail("Restoring the last active read-only grill connection…")
+            handler.post {
+                if (activeSource == "none") reconnectSelectedTransport()
+            }
         }
     }
 
     override fun onStop() {
+        activityInForeground = false
         handler.removeCallbacks(renderTick)
-        reconnectWhenForeground = activeSource == "tcp" || activeSource == "ble"
-        stopCurrentTransport(
-            if (reconnectWhenForeground) "The app paused; reconnecting to the selected grill when it returns."
-            else "The app paused and disconnected.",
-        )
+        if (BackgroundMonitoringPolicy.shouldRetainConnection(monitoringServiceStarted, activeSource)) {
+            reconnectWhenForeground = false
+            showDetail(getString(R.string.background_monitoring_detail))
+            handler.postDelayed(renderTick, BACKGROUND_RENDER_INTERVAL_MS)
+        } else {
+            reconnectWhenForeground = activeSource == "tcp" || activeSource == "ble"
+            stopCurrentTransport(
+                if (reconnectWhenForeground) "The app paused; reconnecting to the selected grill when it returns."
+                else "The app paused and disconnected.",
+                preserveReadOnlyResumeIntent = reconnectWhenForeground,
+            )
+        }
         super.onStop()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putString(PROCESS_INSTANCE_STATE_KEY, PROCESS_INSTANCE_ID)
+        outState.putBoolean(
+            ACTIVITY_SESSION_STATE_KEY,
+            localPreferences.getBoolean(RESUME_READ_ONLY_SESSION_KEY, false) &&
+                BackgroundMonitoringPolicy.shouldRetainConnection(monitoringServiceStarted, activeSource),
+        )
+        super.onSaveInstanceState(outState)
     }
 
     private fun reconnectSelectedTransport() {
@@ -317,6 +407,12 @@ class MainActivity : Activity() {
 
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)
+        val hasActiveSession = activeSource != "none"
+        val retainIntent = !isFinishing &&
+            BackgroundMonitoringPolicy.shouldRetainConnection(monitoringServiceStarted, activeSource)
+        if (hasActiveSession && (isFinishing || retainIntent)) {
+            releaseCurrentTransport(preserveReadOnlyResumeIntent = retainIntent)
+        }
         super.onDestroy()
     }
 
@@ -358,10 +454,18 @@ class MainActivity : Activity() {
         fanStatusText = findViewById(R.id.fanStatusText)
         alarmStatusText = findViewById(R.id.alarmStatusText)
         controllerMessageStatusText = findViewById(R.id.controllerMessageStatusText)
+        controllerMessageHelpText = findViewById(R.id.controllerMessageHelpText)
         controllerTimerStatusText = findViewById(R.id.controllerTimerStatusText)
         nativeUnitText = findViewById(R.id.nativeUnitText)
         cookTimerText = findViewById(R.id.cookTimerText)
+        openLidSimulationCard = findViewById(R.id.openLidSimulationCard)
+        openLidSimulationStatus = findViewById(R.id.openLidSimulationStatus)
+        openLidRunSimulationButton = findViewById(R.id.openLidRunSimulationButton)
+        openLidUnknownAckButton = findViewById(R.id.openLidUnknownAckButton)
+        openLidOperatorOverrideButton = findViewById(R.id.openLidOperatorOverrideButton)
+        openLidLinkLossButton = findViewById(R.id.openLidLinkLossButton)
         probeTargetAlertsButton = findViewById(R.id.probeTargetAlertsButton)
+        pitTargetAlertsButton = findViewById(R.id.pitTargetAlertsButton)
         temperatureGraph = findViewById(R.id.temperatureGraph)
         ipInput = findViewById(R.id.ipInput)
         bleNameInput = findViewById(R.id.bleNameInput)
@@ -598,7 +702,9 @@ class MainActivity : Activity() {
     }
 
     private fun startDemo(scenario: DemoScenario? = null, connectionFailure: Boolean = false) {
+        clearReadOnlyResumeIntent()
         displayConnectionKey = "display_unit_demo"
+        stopMonitoringService()
         stopTransportOnly()
         temperatureHistory.clear()
         activeSource = "demo"
@@ -613,15 +719,203 @@ class MainActivity : Activity() {
         demoReading = scenario?.applyTo(fixture) ?: fixture
         if (connectionFailure) {
             demoReading = null
+            demoBaselineReading = null
             store.disconnect("demo", demo = true)
             showDetail(getString(R.string.demo_connection_failed))
             render()
             return
         }
+        demoBaselineReading = demoReading
         handler.removeCallbacks(demoTick)
         handler.post(demoTick)
         showDetail("SIMULATION — shared protocol fixture; no grill is connected.")
         render()
+    }
+
+    private fun startOpenLidDemoCycle(acknowledged: Boolean) {
+        if (activeSource != "demo") return
+        cancelOpenLidDemoSequence(resetState = true)
+        val baseline = demoReading ?: run {
+            openLidSimulationStatus.setText(R.string.open_lid_unknown_status)
+            renderOpenLidSimulationControls()
+            return
+        }
+        val startingTemperature = baseline.pit.currentC ?: run {
+            openLidSimulationStatus.setText(R.string.open_lid_unknown_status)
+            renderOpenLidSimulationControls()
+            return
+        }
+        val state = openLidSimulation.begin(
+            previousFanMode = baseline.fanMode,
+            previousFanPercent = baseline.fanPercent,
+            profileKey = "demo",
+            unit = baseline.nativeUnit,
+            targetC = baseline.pit.targetC,
+            alarmActive = baseline.alarm == true,
+        )
+        if (state != OpenLidSimulationState.WATCHING) {
+            renderOpenLidSimulationStatus()
+            renderOpenLidSimulationControls()
+            return
+        }
+
+        openLidCycleAcknowledged = acknowledged
+        openLidCycleTemperatures = listOf(
+            startingTemperature,
+            startingTemperature - 1.0,
+            startingTemperature - 2.0,
+            startingTemperature - 3.0,
+            startingTemperature - 4.0,
+            startingTemperature - 3.0,
+            startingTemperature - 2.0,
+            startingTemperature - 1.0,
+        )
+        openLidSimulationStatus.text = getString(
+            R.string.open_lid_watch_status,
+            getString(R.string.fan_auto_reported),
+        )
+        renderOpenLidSimulationControls()
+        playOpenLidDemoSample(0)
+    }
+
+    private fun playOpenLidDemoSample(index: Int) {
+        if (activeSource != "demo" || index !in openLidCycleTemperatures.indices) return
+        val current = demoReading ?: return
+        val pitC = openLidCycleTemperatures[index]
+        val simulated = DemoScenario.from(current).copy(pitC = pitC).applyTo(current)
+        demoReading = simulated
+        store.publish(simulated, "demo", demo = true, nowMillis = SystemClock.elapsedRealtime())
+        when (openLidSimulation.observe(
+            OpenLidSimulationSample(
+                elapsedMillis = SystemClock.elapsedRealtime(),
+                pitC = pitC,
+                profileKey = "demo",
+                unit = simulated.nativeUnit,
+                targetC = simulated.pit.targetC,
+                fresh = true,
+                connected = true,
+                alarmActive = simulated.alarm == true,
+            ),
+        )) {
+            OpenLidSimulationState.POSSIBLE_OPEN -> {
+                openLidSimulation.requestSimulatedPause()
+                renderOpenLidSimulationStatus()
+                val generation = openLidSimulationGeneration
+                handler.postDelayed({
+                    if (generation == openLidSimulationGeneration && activeSource == "demo" &&
+                        openLidSimulation.state == OpenLidSimulationState.PAUSE_REQUESTED
+                    ) {
+                        openLidSimulation.reportSimulatedPause(openLidCycleAcknowledged)
+                        renderOpenLidSimulationStatus()
+                        renderOpenLidSimulationControls()
+                    }
+                }, OPEN_LID_DEMO_ACK_DELAY_MILLIS)
+            }
+            else -> Unit
+        }
+        renderOpenLidSimulationStatus()
+        renderOpenLidSimulationControls()
+        render()
+
+        if (index + 1 < openLidCycleTemperatures.size && activeSource == "demo" && demoReading != null) {
+            val next = Runnable { playOpenLidDemoSample(index + 1) }
+            openLidCycleRunnable = next
+            handler.postDelayed(next, OPEN_LID_DEMO_SAMPLE_INTERVAL_MILLIS)
+        } else {
+            openLidCycleRunnable = null
+        }
+    }
+
+    private fun simulateOpenLidOperatorOverride() {
+        if (activeSource != "demo" || openLidSimulation.operatorOverride() != OpenLidSimulationState.OVERRIDDEN) return
+        demoReading?.let { current ->
+            demoReading = DemoScenario.from(current).copy(fanMode = "manual", fanPercent = 25).applyTo(current)
+            store.publish(demoReading!!, "demo", demo = true, nowMillis = SystemClock.elapsedRealtime())
+        }
+        renderOpenLidSimulationStatus()
+        renderOpenLidSimulationControls()
+        render()
+    }
+
+    private fun simulateOpenLidLinkLoss() {
+        if (activeSource != "demo") return
+        openLidSimulation.loseConnection()
+        cancelOpenLidDemoSequence(resetState = false)
+        handler.removeCallbacks(demoTick)
+        demoReading = null
+        store.disconnect("demo", demo = true)
+        showDetail(getString(R.string.demo_connection_failed))
+        renderOpenLidSimulationStatus()
+        renderOpenLidSimulationControls()
+        render()
+    }
+
+    private fun resetOpenLidDemo() {
+        cancelOpenLidDemoSequence(resetState = true)
+        demoReading = demoBaselineReading
+        if (activeSource == "demo" && demoReading != null) {
+            store.publish(demoReading!!, "demo", demo = true, nowMillis = SystemClock.elapsedRealtime())
+            handler.removeCallbacks(demoTick)
+            handler.post(demoTick)
+        }
+        openLidSimulationStatus.setText(R.string.open_lid_reset_status)
+        renderOpenLidSimulationControls()
+        render()
+    }
+
+    private fun cancelOpenLidDemoSequence(resetState: Boolean) {
+        openLidSimulationGeneration += 1
+        openLidCycleRunnable?.let(handler::removeCallbacks)
+        openLidCycleRunnable = null
+        openLidCycleTemperatures = emptyList()
+        if (resetState) openLidSimulation.reset()
+    }
+
+    private fun renderOpenLidSimulationStatus() {
+        openLidSimulationStatus.setText(
+            when (openLidSimulation.state) {
+                OpenLidSimulationState.IDLE -> R.string.open_lid_simulation_idle
+                OpenLidSimulationState.WATCHING -> R.string.open_lid_watch_status
+                OpenLidSimulationState.POSSIBLE_OPEN, OpenLidSimulationState.PAUSE_REQUESTED ->
+                    R.string.open_lid_possible_open
+                OpenLidSimulationState.PAUSE_CONFIRMED -> R.string.open_lid_pause_confirmed
+                OpenLidSimulationState.PAUSE_UNKNOWN -> R.string.open_lid_pause_unknown
+                OpenLidSimulationState.RESTORED -> R.string.open_lid_restored
+                OpenLidSimulationState.NOT_ELIGIBLE -> R.string.open_lid_not_eligible
+                OpenLidSimulationState.UNKNOWN -> R.string.open_lid_unknown_status
+                OpenLidSimulationState.OVERRIDDEN -> R.string.open_lid_operator_override_status
+                OpenLidSimulationState.LINK_LOST -> R.string.open_lid_link_loss_status
+                OpenLidSimulationState.ALARM_ACTIVE -> R.string.open_lid_alarm_status
+            },
+        )
+        if (openLidSimulation.state == OpenLidSimulationState.WATCHING) {
+            openLidSimulationStatus.text = getString(
+                R.string.open_lid_watch_status,
+                getString(R.string.fan_auto_reported),
+            )
+        } else if (openLidSimulation.state == OpenLidSimulationState.RESTORED) {
+            openLidSimulationStatus.text = getString(
+                R.string.open_lid_restored,
+                openLidSimulation.previousFanMode ?: getString(R.string.unknown),
+            )
+        }
+    }
+
+    private fun renderOpenLidSimulationControls() {
+        val state = openLidSimulation.state
+        openLidRunSimulationButton.isEnabled = activeSource == "demo" && demoReading != null
+        openLidUnknownAckButton.isEnabled = activeSource == "demo" && demoReading != null
+        openLidOperatorOverrideButton.isEnabled = state in setOf(
+            OpenLidSimulationState.PAUSE_CONFIRMED,
+            OpenLidSimulationState.PAUSE_UNKNOWN,
+        )
+        openLidLinkLossButton.isEnabled = state in setOf(
+            OpenLidSimulationState.WATCHING,
+            OpenLidSimulationState.POSSIBLE_OPEN,
+            OpenLidSimulationState.PAUSE_REQUESTED,
+            OpenLidSimulationState.PAUSE_CONFIRMED,
+            OpenLidSimulationState.PAUSE_UNKNOWN,
+        )
     }
 
     private fun startTcpFromInput() {
@@ -752,7 +1046,9 @@ class MainActivity : Activity() {
 
     private fun startTcp(address: ByteArray) {
         stopTransportOnly()
+        startMonitoringService()
         lastConnectionTransport = GrillProfileTransport.WIFI_TCP
+        lastConnection.save(GrillProfileTransport.WIFI_TCP, ipInput.text.toString())
         displayConnectionKey = displayPreferenceKey(GrillProfileTransport.WIFI_TCP, ipInput.text.toString().trim())
         temperatureHistory.clear()
         activeSource = "tcp"
@@ -776,6 +1072,7 @@ class MainActivity : Activity() {
                     onReading = { reading ->
                         handler.post {
                             if (!stop.get() && activeSource == "tcp" && sessionGate.isCurrent(session)) {
+                                markReadOnlyResumeIntent()
                                 store.publish(reading, "tcp", demo = false, nowMillis = SystemClock.elapsedRealtime())
                                 showDetail("Read-only TCP status • frame 20 bytes • local connection")
                                 render()
@@ -815,7 +1112,7 @@ class MainActivity : Activity() {
 
     private fun startBleFromInput() {
         val name = bleNameInput.text.toString().trim()
-        if (!name.startsWith("Akorn-") || name.length <= "Akorn-".length) {
+        if (!LastConnection(GrillProfileTransport.BLUETOOTH, name).isValid()) {
             Toast.makeText(this, "Enter the exact Akorn-* name shown by your controller.", Toast.LENGTH_SHORT).show()
             return
         }
@@ -941,7 +1238,9 @@ class MainActivity : Activity() {
             return
         }
         stopTransportOnly()
+        bleAutoReconnectAttempts = 0
         lastConnectionTransport = GrillProfileTransport.BLUETOOTH
+        lastConnection.save(GrillProfileTransport.BLUETOOTH, name)
         displayConnectionKey = displayPreferenceKey(GrillProfileTransport.BLUETOOTH, name)
         temperatureHistory.clear()
         activeSource = "ble"
@@ -954,9 +1253,11 @@ class MainActivity : Activity() {
         connectBle(device, session)
     }
 
-    private fun startBle(name: String) {
+    private fun startBle(name: String, automaticRetry: Boolean = false) {
         stopTransportOnly()
+        if (!automaticRetry) bleAutoReconnectAttempts = 0
         lastConnectionTransport = GrillProfileTransport.BLUETOOTH
+        lastConnection.save(GrillProfileTransport.BLUETOOTH, name)
         displayConnectionKey = displayPreferenceKey(GrillProfileTransport.BLUETOOTH, name)
         temperatureHistory.clear()
         activeSource = "ble"
@@ -995,7 +1296,8 @@ class MainActivity : Activity() {
                 stopBleScan()
                 if (bleGatt == null) {
                     store.disconnect("ble", demo = false)
-                    showDetail("No matching device was found. Check the exact Akorn-* name and try again.")
+                    showDetail("No matching device was found. Check the exact Akorn-* name.")
+                    scheduleBleReconnect("No matching Bluetooth device was found.")
                     render()
                 }
             }
@@ -1059,6 +1361,7 @@ class MainActivity : Activity() {
         if (!isCurrentSession(session, "ble")) return
         showDetail("Connecting to the selected Bluetooth device…")
         try {
+            startMonitoringService()
             val gatt = device.connectGatt(this, false, gattCallback, BluetoothDevice.TRANSPORT_LE)
             bleSession = session
             bleGatt = gatt
@@ -1066,17 +1369,19 @@ class MainActivity : Activity() {
                 if (isCurrentSession(session, "ble") && bleGatt === gatt &&
                     store.snapshot(SystemClock.elapsedRealtime()).reading == null
                 ) {
-                    failGatt(gatt, "Bluetooth did not produce a fresh status reading. Tap Connect to retry.")
+                    failGatt(gatt, "Bluetooth did not produce a fresh status reading.", retryable = true)
                 }
             }, BLE_CONNECT_TIMEOUT_MS)
         } catch (_: SecurityException) {
             if (isCurrentSession(session, "ble")) {
+                stopMonitoringService()
                 store.disconnect("ble", demo = false)
                 showDetail("Bluetooth permission was revoked.")
                 render()
             }
         } catch (_: Exception) {
             if (isCurrentSession(session, "ble")) {
+                stopMonitoringService()
                 store.disconnect("ble", demo = false)
                 showDetail("The selected Bluetooth device could not be opened.")
                 render()
@@ -1102,24 +1407,80 @@ class MainActivity : Activity() {
         handler.post {
             if (isCurrentGatt(gatt)) {
                 readings.forEach { reading ->
+                    markReadOnlyResumeIntent()
                     store.publish(reading, "ble", demo = false, nowMillis = SystemClock.elapsedRealtime())
                 }
+                bleAutoReconnectAttempts = 0
+                cancelBleAutoReconnect()
                 showDetail("Read-only Bluetooth status • fresh notification received")
                 render()
             }
         }
     }
 
-    private fun failGatt(gatt: BluetoothGatt, message: String) {
+    private fun failGatt(
+        gatt: BluetoothGatt,
+        message: String,
+        retryable: Boolean = false,
+        errorCode: String? = null,
+    ) {
         handler.post {
             if (isCurrentGatt(gatt)) {
                 bleGatt = null
+                if (errorCode != null) store.unavailable(errorCode)
                 store.disconnect("ble", demo = false)
-                showDetail(message)
                 closeGatt(gatt)
+                if (retryable) {
+                    scheduleBleReconnect(message)
+                } else {
+                    stopMonitoringService()
+                    showDetail(message)
+                }
                 render()
             }
         }
+    }
+
+    private fun scheduleBleReconnect(reason: String) {
+        if (activeSource != "ble" || lastConnectionTransport != GrillProfileTransport.BLUETOOTH ||
+            !monitoringServiceStarted || bleAutoReconnectRunnable != null
+        ) return
+
+        val retryNumber = bleAutoReconnectAttempts + 1
+        val delay = BleReconnectPolicy.delayMillis(retryNumber)
+        if (delay == null) {
+            stopMonitoringService()
+            showDetail("$reason Automatic reconnect stopped after ${BleReconnectPolicy.MAX_RETRIES} attempts. Tap Reconnect to try again.")
+            render()
+            return
+        }
+
+        bleAutoReconnectAttempts = retryNumber
+        showDetail("$reason Retrying the read-only Bluetooth connection in ${delay / 1_000}s ($retryNumber/${BleReconnectPolicy.MAX_RETRIES}).")
+        val reconnect = Runnable {
+            bleAutoReconnectRunnable = null
+            if (activeSource != "ble" || lastConnectionTransport != GrillProfileTransport.BLUETOOTH ||
+                !monitoringServiceStarted || bleGatt != null || bleScanner != null
+            ) return@Runnable
+            val endpoint = lastConnection.load()?.takeIf {
+                it.transport == GrillProfileTransport.BLUETOOTH
+            }?.endpoint
+            if (endpoint.isNullOrBlank()) {
+                stopMonitoringService()
+                showDetail("The saved Bluetooth device is unavailable. Tap Reconnect to try again.")
+                render()
+                return@Runnable
+            }
+            startBle(endpoint, automaticRetry = true)
+        }
+        bleAutoReconnectRunnable = reconnect
+        handler.postDelayed(reconnect, delay)
+        render()
+    }
+
+    private fun cancelBleAutoReconnect() {
+        bleAutoReconnectRunnable?.let(handler::removeCallbacks)
+        bleAutoReconnectRunnable = null
     }
 
     private fun closeGatt(gatt: BluetoothGatt) {
@@ -1156,8 +1517,11 @@ class MainActivity : Activity() {
     }
 
     private fun stopTransportOnly() {
+        cancelOpenLidDemoSequence(resetState = true)
+        cancelBleAutoReconnect()
         sessionGate.invalidate()
         probeTargetAlertTracker.reset()
+        pitTargetAlertTracker.reset()
         handler.removeCallbacks(demoTick)
         demoReading = null
         tcpStop.set(true)
@@ -1176,13 +1540,63 @@ class MainActivity : Activity() {
     private fun isCurrentGatt(gatt: BluetoothGatt): Boolean =
         activeSource == "ble" && bleGatt === gatt && sessionGate.isCurrent(bleSession)
 
-    private fun stopCurrentTransport(message: String) {
+    private fun stopCurrentTransport(message: String, preserveReadOnlyResumeIntent: Boolean = false) {
+        releaseCurrentTransport(preserveReadOnlyResumeIntent)
+        showDetail(message)
+        render()
+    }
+
+    private fun releaseCurrentTransport(preserveReadOnlyResumeIntent: Boolean) {
+        if (!preserveReadOnlyResumeIntent) clearReadOnlyResumeIntent()
         stopTransportOnly()
+        bleAutoReconnectAttempts = 0
+        stopMonitoringService()
         val previous = activeSource
         activeSource = "none"
         store.disconnect(previous, demo = previous == "demo")
-        showDetail(message)
-        render()
+    }
+
+    private fun markReadOnlyResumeIntent() {
+        if (!localPreferences.getBoolean(RESUME_READ_ONLY_SESSION_KEY, false)) {
+            localPreferences.edit()
+                .putBoolean(RESUME_READ_ONLY_SESSION_KEY, true)
+                .putInt(RESUME_BOOT_COUNT_KEY, currentBootCount())
+                .apply()
+        }
+    }
+
+    private fun clearReadOnlyResumeIntent() {
+        localPreferences.edit()
+            .putBoolean(RESUME_READ_ONLY_SESSION_KEY, false)
+            .remove(RESUME_BOOT_COUNT_KEY)
+            .apply()
+        resumeReadOnlySessionOnStart = false
+    }
+
+    private fun currentBootCount(): Int = try {
+        Settings.Global.getInt(contentResolver, Settings.Global.BOOT_COUNT, -1)
+    } catch (_: RuntimeException) {
+        -1
+    }
+
+    private fun startMonitoringService() {
+        val intent = Intent(this, ReadOnlyMonitoringService::class.java)
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent)
+            else startService(intent)
+            monitoringServiceStarted = true
+        } catch (_: SecurityException) {
+            monitoringServiceStarted = false
+            showDetail("Background monitoring could not start. The connection will stop when the app is hidden.")
+        } catch (_: IllegalStateException) {
+            monitoringServiceStarted = false
+            showDetail("Background monitoring could not start. The connection will stop when the app is hidden.")
+        }
+    }
+
+    private fun stopMonitoringService() {
+        stopService(Intent(this, ReadOnlyMonitoringService::class.java))
+        monitoringServiceStarted = false
     }
 
     private fun hasBlePermissions(): Boolean = neededBlePermissions().all {
@@ -1204,6 +1618,11 @@ class MainActivity : Activity() {
                 requestProbeTargetAlertsAfterPermission = false
                 if (granted) setProbeTargetAlertsEnabled(true)
                 else Toast.makeText(this, R.string.probe_target_notification_permission_denied, Toast.LENGTH_LONG).show()
+            }
+            if (requestPitTargetAlertsAfterPermission) {
+                requestPitTargetAlertsAfterPermission = false
+                if (granted) setPitTargetAlertsEnabled(true)
+                else Toast.makeText(this, R.string.pit_target_notification_permission_denied, Toast.LENGTH_LONG).show()
             }
             if (requestChamberAlertsAfterPermission) {
                 requestChamberAlertsAfterPermission = false
@@ -1250,9 +1669,13 @@ class MainActivity : Activity() {
         )
         renderCookTimer()
         val snapshot = store.snapshot(SystemClock.elapsedRealtime())
+        openLidSimulationCard.visibility = if (snapshot.demo) View.VISIBLE else View.GONE
+        renderOpenLidSimulationStatus()
+        renderOpenLidSimulationControls()
         findViewById<Button>(R.id.quickReconnectButton).isEnabled =
             lastConnectionTransport != null && snapshot.state !in setOf(LinkState.CONNECTING, LinkState.LIVE)
         renderProbeTargetAlertControl()
+        renderPitTargetAlertControl()
         if (snapshot.state == LinkState.LIVE && !snapshot.demo && snapshot.reading != null) {
             if (probeTargetAlertsEnabled) {
                 probeTargetAlertTracker.update(snapshot.reading).forEach {
@@ -1263,6 +1686,16 @@ class MainActivity : Activity() {
             }
         } else {
             probeTargetAlertTracker.breakContinuity()
+        }
+        if (snapshot.state == LinkState.LIVE && !snapshot.demo && snapshot.reading != null &&
+            snapshot.source in setOf("tcp", "ble") &&
+            pitTargetAlertsEnabled && ProbeTargetNotifications.canPost(this)
+        ) {
+            pitTargetAlertTracker.update(snapshot.reading)?.let {
+                ProbeTargetNotifications.showPitTargetReached(this, it, displayUnit)
+            }
+        } else {
+            pitTargetAlertTracker.breakContinuity()
         }
         if (LIVE_CHAMBER_ALERTS_PROTOCOL_VALIDATED && chamberAlertsEnabled && ChamberDriftNotifications.canPost(this) &&
             snapshot.state == LinkState.LIVE && !snapshot.demo && snapshot.reading != null &&
@@ -1321,6 +1754,8 @@ class MainActivity : Activity() {
             fanStatusText.setTextIfChanged(unknown)
             alarmStatusText.setTextIfChanged(unknown)
             controllerMessageStatusText.setTextIfChanged(getString(R.string.controller_message_not_reported))
+            controllerMessageHelpText.text = ""
+            controllerMessageHelpText.visibility = View.GONE
             controllerTimerStatusText.setTextIfChanged(getString(R.string.controller_timer_unknown))
             nativeUnitText.setTextIfChanged(getString(R.string.native_unit_unknown))
             if (alarmStatusText.currentTextColor != getColor(R.color.akorn_ink)) {
@@ -1388,13 +1823,19 @@ class MainActivity : Activity() {
             "manual" -> reading.fanPercent?.let {
                 getString(R.string.fan_manual_reported, it)
             } ?: getString(R.string.fan_mode_reported, getString(R.string.manual))
-            else -> getString(R.string.unknown)
+            else -> reading.fanRaw?.let {
+                getString(R.string.fan_unclassified_raw, "%04x".format(Locale.ROOT, it))
+            } ?: getString(R.string.unknown)
         }
         fanStatusText.setTextIfChanged(fan)
         controllerTimerStatusText.setTextIfChanged(
             reading.controllerTimerMinutes?.let { minutes ->
                 getString(R.string.controller_timer_reported, "%02d:%02d".format(Locale.ROOT, minutes / 60, minutes % 60))
-            } ?: getString(R.string.controller_timer_unknown),
+            } ?: if (reading.timerRaw.equals("1000", ignoreCase = true)) {
+                getString(R.string.controller_timer_not_set)
+            } else {
+                getString(R.string.controller_timer_unknown)
+            },
         )
         val alarmText = when (reading.alarm) {
             true -> getString(R.string.alarm_active)
@@ -1402,10 +1843,15 @@ class MainActivity : Activity() {
             null -> getString(R.string.unknown)
         }
         alarmStatusText.setTextIfChanged(alarmText)
+        val messageCode = reading.controllerErrorCode
         controllerMessageStatusText.setTextIfChanged(
-            reading.controllerErrorCode?.let { getString(R.string.controller_message_reported, it) }
+            messageCode?.let { getString(R.string.controller_message_reported, it) }
                 ?: getString(R.string.controller_message_not_reported),
         )
+        val helpResource = ControllerMessageHelp.resourceId(messageCode)
+        controllerMessageHelpText.text = helpResource?.let { getString(it) }
+            ?: if (messageCode == null) "" else getString(R.string.controller_message_generic_help)
+        controllerMessageHelpText.visibility = if (messageCode == null) View.GONE else View.VISIBLE
         val alarmColor = getColor(if (reading.alarm == true) R.color.akorn_alarm else R.color.akorn_ink)
         if (alarmStatusText.currentTextColor != alarmColor) alarmStatusText.setTextColor(alarmColor)
     }
@@ -1559,6 +2005,26 @@ class MainActivity : Activity() {
         showDetail(getString(R.string.probe_target_notification_permission_denied))
     }
 
+    private fun togglePitTargetAlerts() {
+        if (pitTargetAlertsEnabled) {
+            setPitTargetAlertsEnabled(false)
+            return
+        }
+        if (ProbeTargetNotifications.canPost(this)) {
+            setPitTargetAlertsEnabled(true)
+            return
+        }
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            requestPitTargetAlertsAfterPermission = true
+            showDetail(getString(R.string.pit_target_notification_permission_pending))
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), NOTIFICATION_PERMISSION_REQUEST)
+            return
+        }
+        showDetail(getString(R.string.pit_target_notification_permission_denied))
+    }
+
     private fun loadChamberAlertConfig(): ChamberAlertConfig {
         val saved = ChamberAlertConfig(
             highC = localPreferences.getFloat("chamber_high_c_v1", 300f).toDouble(),
@@ -1690,6 +2156,7 @@ class MainActivity : Activity() {
             "Controller unit: $nativeUnit",
             "Valid frames: ${snapshot.validFrameCount}",
             "Rejected frames: ${snapshot.rejectedFrameCount}",
+            "Last rejected frame: ${snapshot.lastRejectedFrameCode ?: "none"}",
             "Reconnects: ${snapshot.reconnectCount}",
             "Last error: ${snapshot.lastErrorCode ?: "none"}",
             "Protocol profile: APK 2.0.8-derived 20-byte status; validation static only",
@@ -1720,6 +2187,15 @@ class MainActivity : Activity() {
         )
     }
 
+    private fun setPitTargetAlertsEnabled(enabled: Boolean) {
+        pitTargetAlertsEnabled = enabled
+        localPreferences.edit().putBoolean("pit_target_alerts_v1", enabled).apply()
+        pitTargetAlertTracker.reset()
+        if (!enabled) ProbeTargetNotifications.cancelPitTarget(this)
+        renderPitTargetAlertControl()
+        showDetail(getString(if (enabled) R.string.pit_target_alerts_enabled_detail else R.string.pit_target_alerts_disabled_detail))
+    }
+
     private fun renderProbeTargetAlertControl() {
         if (!::probeTargetAlertsButton.isInitialized) return
         val text = when {
@@ -1728,6 +2204,16 @@ class MainActivity : Activity() {
             else -> R.string.enable_probe_target_alerts
         }
         probeTargetAlertsButton.setText(text)
+    }
+
+    private fun renderPitTargetAlertControl() {
+        if (!::pitTargetAlertsButton.isInitialized) return
+        val text = when {
+            pitTargetAlertsEnabled && ProbeTargetNotifications.canPost(this) -> R.string.pit_target_alert_enabled
+            pitTargetAlertsEnabled -> R.string.pit_target_alert_blocked
+            else -> R.string.enable_pit_target_alert
+        }
+        pitTargetAlertsButton.setText(text)
     }
 
     private fun renderCookTimer() {
@@ -1766,7 +2252,7 @@ class MainActivity : Activity() {
         nativeUnit: String,
         unit: DisplayUnit,
     ): String {
-        val converted = temperatureForDisplay(
+        val formatted = formatTemperatureForDisplay(
             valueC = if (target) probe.targetC else probe.currentC,
             valueF = if (target) probe.targetF else probe.currentF,
             nativeUnit = nativeUnit,
@@ -1774,7 +2260,7 @@ class MainActivity : Activity() {
         ) ?: return getString(R.string.temperature_missing, unit.suffix)
         return getString(
             R.string.temperature_value,
-            String.format(Locale.getDefault(), "%.1f", converted),
+            formatted,
             unit.suffix,
         )
     }
@@ -1788,11 +2274,19 @@ class MainActivity : Activity() {
     }
 
     companion object {
+        private const val RESUME_READ_ONLY_SESSION_KEY = "resume_read_only_session_v1"
+        private const val RESUME_BOOT_COUNT_KEY = "resume_read_only_session_boot_count_v1"
+        private const val PROCESS_INSTANCE_STATE_KEY = "process_instance_id_v1"
+        private const val ACTIVITY_SESSION_STATE_KEY = "activity_session_state_v1"
+        private val PROCESS_INSTANCE_ID = UUID.randomUUID().toString()
         private const val BLE_PERMISSION_REQUEST = 4801
         private const val NOTIFICATION_PERMISSION_REQUEST = 4802
         private const val REQUEST_CREATE_SESSION_CSV = 7401
         private const val BLE_SCAN_TIMEOUT_MS = 12_000L
         private const val BLE_DISCOVERY_TIMEOUT_MS = 8_000L
         private const val BLE_CONNECT_TIMEOUT_MS = 15_000L
+        private const val BACKGROUND_RENDER_INTERVAL_MS = 2_000L
+        private const val OPEN_LID_DEMO_SAMPLE_INTERVAL_MILLIS = 1_000L
+        private const val OPEN_LID_DEMO_ACK_DELAY_MILLIS = 350L
     }
 }

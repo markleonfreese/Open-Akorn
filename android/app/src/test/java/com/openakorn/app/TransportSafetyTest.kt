@@ -1,6 +1,8 @@
 package com.openakorn.app
 
+import android.bluetooth.BluetoothGattCharacteristic
 import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -10,6 +12,33 @@ import java.io.InputStream
 import java.net.SocketTimeoutException
 
 class TransportSafetyTest {
+    @Test
+    fun bleStatusSubscriptionSupportsNotifyAndIndicateWithoutEnablingWrites() {
+        assertEquals(
+            BleStatusSubscription.Mode.NOTIFY,
+            BleStatusSubscription.modeFor(BluetoothGattCharacteristic.PROPERTY_NOTIFY),
+        )
+        assertEquals(
+            BleStatusSubscription.Mode.INDICATE,
+            BleStatusSubscription.modeFor(BluetoothGattCharacteristic.PROPERTY_INDICATE),
+        )
+        assertEquals(
+            BleStatusSubscription.Mode.NOTIFY,
+            BleStatusSubscription.modeFor(
+                BluetoothGattCharacteristic.PROPERTY_NOTIFY or BluetoothGattCharacteristic.PROPERTY_INDICATE,
+            ),
+        )
+        assertNull(BleStatusSubscription.modeFor(BluetoothGattCharacteristic.PROPERTY_READ))
+        assertArrayEquals(
+            byteArrayOf(0x01, 0x00),
+            BleStatusSubscription.descriptorValue(BleStatusSubscription.Mode.NOTIFY),
+        )
+        assertArrayEquals(
+            byteArrayOf(0x02, 0x00),
+            BleStatusSubscription.descriptorValue(BleStatusSubscription.Mode.INDICATE),
+        )
+    }
+
     @Test
     fun explicitPrivateIpv4Only() {
         assertArrayEquals(byteArrayOf(10, 1, 2, 3), PrivateAddress.parse("10.1.2.3"))

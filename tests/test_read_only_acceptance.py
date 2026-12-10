@@ -1,5 +1,6 @@
 """Additional read-only regression fixtures; no physical device or broker."""
 import json
+from pathlib import Path
 import threading
 import unittest
 from datetime import datetime, timezone
@@ -7,6 +8,40 @@ from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 from monitor import FRAME, Snapshot, decode, server
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class TransportWriteSafetyTests(unittest.TestCase):
+    def test_android_sources_only_write_the_ble_notification_descriptor(self):
+        source_root = ROOT / 'android/app/src/main/java'
+        sources = '\n'.join(path.read_text() for path in source_root.rglob('*.kt'))
+        self.assertNotRegex(sources, r'\.writeCharacteristic\s*\(')
+        self.assertIn('writeDescriptor(descriptor, BleStatusSubscription.descriptorValue(subscriptionMode))', sources)
+        self.assertIn('BluetoothGattCharacteristic.PROPERTY_INDICATE', sources)
+        self.assertIn('descriptor.uuid == cccdUuid', sources)
+
+    def test_tcp_and_python_ble_clients_have_no_controller_output_calls(self):
+        tcp_source = (ROOT / 'android/app/src/main/java/com/openakorn/app/TcpMonitor.kt').read_text()
+        self.assertIn('connection.getInputStream()', tcp_source)
+        self.assertNotRegex(tcp_source, r'\.(?:getOutputStream|outputStream)\s*\(')
+        python_source = (ROOT / 'monitor.py').read_text()
+        self.assertNotRegex(python_source, r'\b(?:write_gatt_char|write_gatt_descriptor|sendall)\s*\(')
+
+    def test_android_recovers_silent_ble_stalls_via_bounded_read_only_reconnect(self):
+        activity = (ROOT / 'android/app/src/main/java/com/openakorn/app/MainActivity.kt').read_text()
+        render_tick = activity.split('private val renderTick = object : Runnable {', 1)[1].split(
+            'private val demoTick', 1,
+        )[0]
+        self.assertIn('BleReconnectPolicy.shouldReconnectForStaleStatus(', render_tick)
+        self.assertIn('store.snapshot(SystemClock.elapsedRealtime()).state', render_tick)
+        self.assertIn('errorCode = "ble-status-stale"', render_tick)
+        self.assertIn('retryable = true', render_tick)
+
+        policy = (ROOT / 'android/app/src/main/java/com/openakorn/app/BleReconnectPolicy.kt').read_text()
+        self.assertIn('fun shouldReconnectForStaleStatus(', policy)
+        self.assertIn('source == "ble" && state == LinkState.STALE && hasGatt && monitoringServiceStarted', policy)
+        self.assertIn('BleReconnectPolicy.delayMillis(retryNumber)', activity)
 
 
 class ProtocolFixtureTests(unittest.TestCase):

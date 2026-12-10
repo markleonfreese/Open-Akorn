@@ -36,6 +36,15 @@ def contrast_ratio(first, second):
 
 
 class AndroidLayoutContractTests(unittest.TestCase):
+    def test_foldable_size_changes_do_not_recreate_live_monitor_activity(self):
+        manifest = parse(ROOT / 'android/app/src/main/AndroidManifest.xml')
+        activity = next(
+            node for node in manifest.iter('activity')
+            if node.attrib.get(ANDROID + 'name') == '.MainActivity'
+        )
+        changes = set(activity.attrib[ANDROID + 'configChanges'].split('|'))
+        self.assertTrue({'screenLayout', 'screenSize', 'smallestScreenSize', 'orientation'} <= changes)
+
     def test_display_unit_choice_is_local_per_saved_grill_and_graphs_stay_celsius(self):
         layout = parse(RES / 'layout' / 'monitor_dashboard.xml')
         ids = {node.attrib.get(ANDROID + 'id', '') for node in layout.iter()}
@@ -130,6 +139,13 @@ class AndroidLayoutContractTests(unittest.TestCase):
         )
         self.assertEqual(reconnect.attrib[ANDROID + 'text'], '@string/reconnect_selected_grill')
         self.assertEqual(reconnect.attrib[ANDROID + 'layout_height'], '48dp')
+        dashboard_nodes = list(dashboard.iter())
+        quick_reconnect_position = dashboard_nodes.index(reconnect)
+        pit_card_position = next(
+            index for index, node in enumerate(dashboard_nodes)
+            if node.attrib.get(ANDROID + 'id') == '@+id/pitCurrent'
+        )
+        self.assertLess(quick_reconnect_position, pit_card_position)
         activity = (ROOT / 'android/app/src/main/java/com/openakorn/app/MainActivity.kt').read_text()
         self.assertIn('quickReconnectButton).setOnClickListener', activity)
 
@@ -165,7 +181,7 @@ class AndroidLayoutContractTests(unittest.TestCase):
         self.assertEqual(ip_field.attrib[ANDROID + 'hint'], '@string/grill_ip_address')
         self.assertIn('192.168.1.50', self.string_values['grill_ip_address'])
 
-    def test_saved_grill_profiles_are_visible_local_only_and_do_not_auto_connect(self):
+    def test_saved_grill_profiles_stay_explicit_and_do_not_connect_when_loaded(self):
         setup = self.panels['connection_setup']
         ids = {
             node.attrib[ANDROID + 'id'].removeprefix('@+id/')
@@ -188,6 +204,34 @@ class AndroidLayoutContractTests(unittest.TestCase):
         manifest = parse(ROOT / 'android/app/src/main/AndroidManifest.xml')
         application = manifest.find('application')
         self.assertEqual(application.attrib[ANDROID + 'allowBackup'], 'false')
+
+    def test_android_resumes_only_a_previously_live_connection_after_process_restart(self):
+        activity = (ROOT / 'android/app/src/main/java/com/openakorn/app/MainActivity.kt').read_text()
+        policy = (ROOT / 'android/app/src/main/java/com/openakorn/app/ReadOnlyResumePolicy.kt').read_text()
+        monitoring_detail = self.string_values['background_monitoring_detail'].lower()
+
+        self.assertIn('ReadOnlyResumePolicy.shouldResume(', activity)
+        self.assertIn('savedProcessId = savedInstanceState?.getString(PROCESS_INSTANCE_STATE_KEY)', activity)
+        self.assertIn('outState.putString(PROCESS_INSTANCE_STATE_KEY, PROCESS_INSTANCE_ID)', activity)
+        self.assertIn('markReadOnlyResumeIntent()', activity)
+        self.assertIn('clearReadOnlyResumeIntent()', activity)
+        self.assertIn('preserveReadOnlyResumeIntent = reconnectWhenForeground', activity)
+        self.assertIn('connection?.isValid() == true &&', policy)
+        self.assertIn('(savedProcessId != currentProcessId || savedActivitySession) &&', policy)
+        self.assertIn('savedActivitySession = savedInstanceState?.getBoolean(ACTIVITY_SESSION_STATE_KEY) == true', activity)
+        self.assertIn('savedBootCount == currentBootCount', policy)
+        self.assertIn('last live session reconnects', monitoring_detail)
+        self.assertIn('disconnect to stop and clear auto-resume', monitoring_detail)
+
+    def test_android_activity_recreation_releases_old_transport_and_preserves_resume_intent(self):
+        activity = (ROOT / 'android/app/src/main/java/com/openakorn/app/MainActivity.kt').read_text()
+        destroy = re.search(r'override fun onDestroy\(\) \{(?P<body>.*?)\n    \}', activity, re.DOTALL)
+        save_state = re.search(r'override fun onSaveInstanceState\(outState: Bundle\) \{(?P<body>.*?)\n    \}', activity, re.DOTALL)
+        self.assertIsNotNone(destroy)
+        self.assertIsNotNone(save_state)
+        self.assertIn('releaseCurrentTransport(preserveReadOnlyResumeIntent = retainIntent)', destroy.group('body'))
+        self.assertIn('ACTIVITY_SESSION_STATE_KEY', save_state.group('body'))
+        self.assertIn('stopTransportOnly()', activity)
 
     def test_android_session_csv_export_uses_a_user_chosen_document(self):
         activity = (ROOT / 'android/app/src/main/java/com/openakorn/app/MainActivity.kt').read_text()
@@ -283,6 +327,28 @@ class AndroidLayoutContractTests(unittest.TestCase):
         self.assertIn('probe2Disconnected', model)
         self.assertIn('alarm = alarmActive', model)
 
+    def test_pit_target_alert_is_opt_in_and_uses_only_fresh_real_native_unit_readings(self):
+        layout = self.panels['monitor_dashboard']
+        button = next(
+            node for node in layout.iter('Button')
+            if node.attrib.get(ANDROID + 'id') == '@+id/pitTargetAlertsButton'
+        )
+        self.assertGreaterEqual(int(button.attrib[ANDROID + 'layout_height'].removesuffix('dp')), 48)
+        self.assertIn('pit_target_alert_limit', self.string_names)
+        self.assertIn('pit_target_notification_title', self.string_names)
+
+        activity = (ROOT / 'android/app/src/main/java/com/openakorn/app/MainActivity.kt').read_text()
+        tracker = (ROOT / 'android/app/src/main/java/com/openakorn/app/PitTargetAlertTracker.kt').read_text()
+        notifications = (ROOT / 'android/app/src/main/java/com/openakorn/app/ProbeTargetNotifications.kt').read_text()
+        self.assertIn('getBoolean("pit_target_alerts_v1", false)', activity)
+        self.assertIn('snapshot.state == LinkState.LIVE && !snapshot.demo', activity)
+        self.assertIn('snapshot.source in setOf("tcp", "ble")', activity)
+        self.assertIn('ProbeTargetNotifications.canPost(this)', activity)
+        self.assertIn('"celsius" -> pit.currentC', tracker)
+        self.assertIn('"fahrenheit" -> pit.currentF?.toDouble()', tracker)
+        self.assertIn('temperatureForDisplay(event.targetC, event.targetF, event.nativeUnit, displayUnit)', notifications)
+        self.assertIn('does not change the target', (ROOT / 'android/app/src/main/res/values/strings.xml').read_text().lower())
+
     def test_layout_strings_exist_and_primary_text_colors_meet_contrast_target(self):
         for panel in self.panels.values():
             self.assertLessEqual(referenced_names(panel, 'text', '@string/'), self.string_names)
@@ -312,6 +378,32 @@ class AndroidLayoutContractTests(unittest.TestCase):
         padding = re.search(r'padding:\s*(\d+)px\s+(\d+)px', pill.group('rules'))
         self.assertIsNotNone(padding)
         self.assertGreaterEqual(int(padding.group(1)), 8)
+
+    def test_controller_message_help_is_available_without_reclassifying_alarm(self):
+        layout = parse(RES / 'layout' / 'monitor_dashboard.xml')
+        ids = {node.attrib.get(ANDROID + 'id', '') for node in layout.iter()}
+        self.assertIn('@+id/controllerMessageHelpText', ids)
+        source = (ROOT / 'android/app/src/main/java/com/openakorn/app/ControllerMessageHelp.kt').read_text()
+        self.assertIn('"ErH"', source)
+        self.assertIn('"ErP"', source)
+        self.assertIn('"ErF"', source)
+        self.assertNotIn('"ErU" ->', source)
+        protocol = (ROOT / 'monitor.py').read_text()
+        self.assertIn('alarm=None', protocol)
+
+    def test_open_lid_controls_are_simulator_only_and_fail_closed(self):
+        layout = parse(RES / 'layout' / 'monitor_dashboard.xml')
+        card = next(node for node in layout.iter() if node.attrib.get(ANDROID + 'id') == '@+id/openLidSimulationCard')
+        self.assertEqual(card.attrib.get(ANDROID + 'visibility'), 'gone')
+        activity = (ROOT / 'android/app/src/main/java/com/openakorn/app/MainActivity.kt').read_text()
+        self.assertIn('openLidSimulationCard.visibility = if (snapshot.demo) View.VISIBLE else View.GONE', activity)
+        self.assertIn('OpenLidSimulationSample(', activity)
+        self.assertIn('openLidSimulation.reportSimulatedPause(openLidCycleAcknowledged)', activity)
+        self.assertIn('openLidSimulation.loseConnection()', activity)
+        model = (ROOT / 'android/app/src/main/java/com/openakorn/app/OpenLidModeSimulation.kt').read_text()
+        self.assertIn('previousFanMode != "auto"', model)
+        self.assertIn('OpenLidSimulationState.UNKNOWN', model)
+        self.assertNotRegex(model, r'writeCharacteristic|writeDescriptor|connectGatt|TcpMonitor')
 
     def test_pwa_narrow_header_keeps_install_action_and_brand_on_one_line(self):
         css = (ROOT / 'pwa' / 'styles.css').read_text()

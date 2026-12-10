@@ -6,6 +6,7 @@ import ipaddress
 import json
 import math
 import os
+import re
 import socket
 import struct
 import threading
@@ -21,6 +22,8 @@ FRAME = bytes.fromhex('006900e110000045006003e81000100010321100')
 BLE_STATUS_SERVICE_UUID = '0000aaaa-0000-1000-8000-00805f9b34fb'
 BLE_STATUS_UUID = '0000bbb1-0000-1000-8000-00805f9b34fb'
 BLE_STATUS_HEADER = bytes.fromhex('00191400')
+BLE_PROFILE_NAME_RE = re.compile(r'Akorn-[A-Za-z0-9._-]{1,64}')
+BLE_PROFILE_SCAN_SECONDS = 5
 
 
 def demo_reading(*, pit_c=None, pit_target_c=None, probe1_c=None,
@@ -73,6 +76,7 @@ def decode(frame, size):
     controller_error_code = None
     timer_raw = None
     controller_timer_minutes = None
+    fan_raw = None
     fan_mode = None
     fan_percent = None
     if size == 20:
@@ -88,14 +92,15 @@ def decode(frame, size):
             raise ValueError('unknown native temperature unit')
         state_flag = status // 1000
         controller_state = {0: 'off', 1: 'on'}.get(state_flag)
-        # The legacy APK renders these packed status digits as labels. Their
-        # hardware meaning is unknown, so expose only the reported code.
+        # The legacy APK renders these packed status digits as labels. Keep the
+        # normalized field as the reported code; clients add manual context.
         controller_error_code = {1: 'ErH', 2: 'ErP', 3: 'ErF'}.get((status // 10) % 10)
         timer_value = struct.unpack_from('>H', frame, 4)[0]
         timer_raw = f'{timer_value:04x}'
         if timer_value != 0x1000:
             controller_timer_minutes = timer_value
         fan_value = struct.unpack_from('>H', frame, 16)[0]
+        fan_raw = fan_value
         if f'{fan_value:x}'.startswith('1'):
             fan_mode = 'auto'
         elif fan_value == 0:
@@ -130,6 +135,7 @@ def decode(frame, size):
                 native_unit=native_unit, controller_state=controller_state,
                 controller_error_code=controller_error_code,
                 timer_raw=timer_raw, controller_timer_minutes=controller_timer_minutes,
+                fan_raw=fan_raw,
                 raw_hex=frame.hex(), frame_size=size)
 
 
@@ -205,6 +211,7 @@ class Snapshot:
         self.rejected_frame_count = 0
         self.reconnect_count = 0
         self.last_error_code = None
+        self.last_rejected_frame_code = None
         self.state = 'waiting'
 
     def publish(self, value, now=None, wall_now=None, count_valid=True):
@@ -225,7 +232,10 @@ class Snapshot:
         if error_code not in ('ambiguous-status-profile', 'invalid-status-frame', 'truncated-status-frame', 'tcp-unavailable', 'tcp-stream-closed', 'ble-unavailable', 'ble-status-stale'):
             error_code = 'unknown-transport-error'
         with self.lock:
-            self.rejected_frame_count += error_code in ('invalid-status-frame', 'truncated-status-frame')
+            is_rejected_frame = error_code in ('ambiguous-status-profile', 'invalid-status-frame', 'truncated-status-frame')
+            self.rejected_frame_count += is_rejected_frame
+            if is_rejected_frame:
+                self.last_rejected_frame_code = error_code
             self.last_error_code = error_code
             self.value = None
             self.state = 'unavailable'
@@ -237,6 +247,20 @@ class Snapshot:
     def disconnect(self):
         with self.lock:
             self.state = 'disconnected'
+
+    def reset_for_profile(self):
+        """Drop every reading and counter before a different grill is selected."""
+        with self.lock:
+            self.value = None
+            self.timestamp = None
+            self.last_seen_at = None
+            self.sample_sequence = 0
+            self.valid_frame_count = 0
+            self.rejected_frame_count = 0
+            self.reconnect_count = 0
+            self.last_error_code = None
+            self.last_rejected_frame_code = None
+            self.state = 'waiting'
 
     def get(self, now=None):
         with self.lock:
@@ -251,6 +275,7 @@ class Snapshot:
                 rejected_frame_count=self.rejected_frame_count,
                 reconnect_count=self.reconnect_count,
                 last_error_code=self.last_error_code,
+                last_rejected_frame_code=self.last_rejected_frame_code,
                 reading=self.value if state == 'live' else None,
             )
 
@@ -271,9 +296,9 @@ def receive(ip, size, state, stop_event=None, retry_delay=5, port=3333):
         attempts += 1
         try:
             with socket.create_connection((ip, port), timeout=5) as sock:
-                with sock.makefile('rb') as stream:
-                    for frame in read_frames(stream, size):
-                        state.publish(decode(frame, size))
+                sock.settimeout(0.5 if stop_event is not None else None)
+                for frame in read_socket_frames(sock, size, stop_event):
+                    state.publish(decode(frame, size))
         except EOFError as exc:
             state.reject('truncated-status-frame' if 'truncated' in str(exc).lower() else 'tcp-stream-closed')
             print('Telemetry unavailable: TCP status stream closed.', flush=True)
@@ -294,7 +319,28 @@ def receive(ip, size, state, stop_event=None, retry_delay=5, port=3333):
             return
 
 
-async def receive_ble(device_name, state, bleak_api=None, scan_timeout=10, status_timeout=5):
+def read_socket_frames(sock, size, stop_event=None):
+    """Read complete frames from a socket while allowing an explicit stop."""
+    if size != 20:
+        raise ValueError('unsupported frame size')
+    while stop_event is None or not stop_event.is_set():
+        frame = bytearray()
+        while len(frame) < size:
+            if stop_event is not None and stop_event.is_set():
+                return
+            try:
+                chunk = sock.recv(size - len(frame))
+            except socket.timeout:
+                continue
+            if not chunk:
+                if frame:
+                    raise EOFError('truncated status frame')
+                return
+            frame.extend(chunk)
+        yield bytes(frame)
+
+
+async def receive_ble(device_name, state, bleak_api=None, scan_timeout=10, status_timeout=5, stop_event=None):
     """Subscribe to one explicitly named Auto-Akorn status characteristic."""
     if bleak_api is None:
         try:
@@ -339,12 +385,20 @@ async def receive_ble(device_name, state, bleak_api=None, scan_timeout=10, statu
 
             received = asyncio.Event()
             await client.start_notify(characteristic, on_notification)
+            last_received = asyncio.get_running_loop().time()
             while not disconnected.is_set():
+                if stop_event is not None and stop_event.is_set():
+                    return
                 try:
-                    await asyncio.wait_for(received.wait(), timeout=status_timeout)
+                    await asyncio.wait_for(received.wait(), timeout=min(0.25, status_timeout))
                 except asyncio.TimeoutError as exc:
-                    state.reject('ble-status-stale')
-                    raise OSError('BLE status notifications became stale') from exc
+                    if stop_event is not None and stop_event.is_set():
+                        return
+                    if asyncio.get_running_loop().time() - last_received >= status_timeout:
+                        state.reject('ble-status-stale')
+                        raise OSError('BLE status notifications became stale') from exc
+                    continue
+                last_received = asyncio.get_running_loop().time()
                 received.clear()
     finally:
         state.disconnect()
@@ -352,7 +406,7 @@ async def receive_ble(device_name, state, bleak_api=None, scan_timeout=10, statu
 
 def receive_ble_worker(device_name, state, stop_event=None, retry_delay=5, run_once=None):
     """Reconnect to the explicitly named BLE status service; never pair or write."""
-    once = run_once or (lambda: asyncio.run(receive_ble(device_name, state)))
+    once = run_once or (lambda: asyncio.run(receive_ble(device_name, state, scan_timeout=5, stop_event=stop_event)))
     attempts = 0
     while stop_event is None or not stop_event.is_set():
         if attempts:
@@ -371,14 +425,114 @@ def receive_ble_worker(device_name, state, stop_event=None, retry_delay=5, run_o
             break
 
 
+def validate_profile_target(transport, endpoint):
+    """Validate an explicit, user-selected read-only grill target."""
+    if not isinstance(transport, str) or not isinstance(endpoint, str):
+        raise ValueError('transport and endpoint are required')
+    endpoint = endpoint.strip()
+    if transport == 'tcp':
+        try:
+            address = ipaddress.IPv4Address(endpoint)
+        except ipaddress.AddressValueError as exc:
+            raise ValueError('Wi-Fi profiles require an IPv4 address') from exc
+        if not any(address in ipaddress.ip_network(network) for network in
+                   ('10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16')):
+            raise ValueError('use an explicit private LAN address')
+        return transport, str(address)
+    if transport == 'ble' and BLE_PROFILE_NAME_RE.fullmatch(endpoint):
+        return transport, endpoint
+    raise ValueError('choose a private Wi-Fi IP or exact Akorn-* Bluetooth name')
+
+
+async def discover_ble_profile_names(bleak_api=None):
+    """Find nearby AKORN advertisements without retaining or returning addresses."""
+    if bleak_api is None:
+        try:
+            import bleak as bleak_api
+        except ImportError as exc:
+            raise RuntimeError('BLE discovery requires the optional bleak package') from exc
+    try:
+        advertisements = await bleak_api.BleakScanner.discover(
+            timeout=BLE_PROFILE_SCAN_SECONDS,
+            return_adv=True,
+        )
+    except Exception as exc:
+        raise OSError('Bluetooth scan failed; check the adapter, permissions, and nearby app connections') from exc
+    names = set()
+    for device, advertisement in advertisements.values():
+        name = getattr(advertisement, 'local_name', None) or getattr(device, 'name', None)
+        if isinstance(name, str) and BLE_PROFILE_NAME_RE.fullmatch(name):
+            names.add(name)
+    return sorted(names)[:12]
+
+
+class ReadOnlyTransportManager:
+    """Own exactly one explicit read-only controller connection at a time."""
+
+    def __init__(self, state, transport, endpoint, worker_factory=None):
+        self.state = state
+        self.lock = threading.RLock()
+        self.generation = 0
+        self.stop_event = threading.Event()
+        self.thread = None
+        self.worker_factory = worker_factory
+        self.transport, self.endpoint = validate_profile_target(transport, endpoint)
+        self._start_worker()
+
+    def _start_worker(self):
+        if self.worker_factory is not None:
+            target, args = self.worker_factory(self.transport, self.endpoint, self.state, self.stop_event), ()
+        else:
+            target, args = ((receive, (self.endpoint, 20, self.state, self.stop_event))
+                            if self.transport == 'tcp'
+                            else (receive_ble_worker, (self.endpoint, self.state, self.stop_event)))
+        self.thread = threading.Thread(target=target, args=args, daemon=True)
+        self.thread.start()
+
+    def current(self):
+        with self.lock:
+            return self.transport, self.generation
+
+    def current_snapshot(self):
+        """Read target identity and telemetry as one profile-switch snapshot."""
+        with self.lock:
+            return self.transport, self.generation, self.state.get()
+
+    def switch(self, transport, endpoint):
+        target = validate_profile_target(transport, endpoint)
+        with self.lock:
+            same_target = target == (self.transport, self.endpoint)
+            if same_target and self.thread.is_alive() and not self.stop_event.is_set():
+                return self.transport, self.generation
+            self.stop_event.set()
+            self.thread.join(timeout=12)
+            if self.thread.is_alive():
+                raise TimeoutError('previous read-only connection did not stop')
+            self.state.reset_for_profile()
+            self.transport, self.endpoint = target
+            self.generation += 1
+            self.stop_event = threading.Event()
+            self._start_worker()
+            return self.transport, self.generation
+
+    def close(self):
+        with self.lock:
+            self.stop_event.set()
+            if self.thread is not None:
+                self.thread.join(timeout=12)
+
+
 PWA_ROOT = Path(__file__).resolve().parent / 'pwa'
 PWA_ASSETS = {
     '/': ('index.html', 'text/html; charset=utf-8'),
     '/app.js': ('app.js', 'text/javascript; charset=utf-8'),
+    '/grill-profiles.js': ('grill-profiles.js', 'text/javascript; charset=utf-8'),
     '/temperature-display.js': ('temperature-display.js', 'text/javascript; charset=utf-8'),
+    '/controller-message-help.js': ('controller-message-help.js', 'text/javascript; charset=utf-8'),
     '/session-history.js': ('session-history.js', 'text/javascript; charset=utf-8'),
     '/probe-target-alerts.js': ('probe-target-alerts.js', 'text/javascript; charset=utf-8'),
     '/chamber-drift-alerts.js': ('chamber-drift-alerts.js', 'text/javascript; charset=utf-8'),
+    '/open-lid-mode.js': ('open-lid-mode.js', 'text/javascript; charset=utf-8'),
     '/styles.css': ('styles.css', 'text/css; charset=utf-8'),
     '/manifest.webmanifest': ('manifest.webmanifest', 'application/manifest+json'),
     '/service-worker.js': ('service-worker.js', 'text/javascript; charset=utf-8'),
@@ -388,19 +542,24 @@ PWA_ASSETS = {
 }
 
 
-def api_status(state, demo, source=None):
+def api_status(state, demo, source=None, connection_generation=0,
+               profile_switching_available=False, snapshot=None):
     """Return the stable, unit-explicit status contract; never expose raw frames."""
-    snapshot = state.get()
+    if snapshot is None:
+        snapshot = state.get()
     reading = snapshot.get('reading')
     if reading is not None:
         reading = {key: reading.get(key) for key in
                    ('pit', 'probe1', 'probe2', 'alarm', 'fan_mode', 'fan_percent',
-                    'native_unit', 'controller_state', 'controller_error_code', 'timer_raw', 'controller_timer_minutes')}
+                    'native_unit', 'controller_state', 'controller_error_code', 'timer_raw',
+                    'controller_timer_minutes', 'fan_raw')}
     return {
         'schema_version': 2,
         'model': 'akorn-auto',
         'source': source or ('demo' if demo else 'tcp'),
         'demo': bool(demo),
+        'connection_generation': connection_generation,
+        'profile_switching_available': profile_switching_available,
         'protocol_profile': 'apk-2.0.8-20-byte-status',
         'protocol_validation': 'static-only',
         'apk_status_word_offset': 14,
@@ -411,12 +570,22 @@ def api_status(state, demo, source=None):
     }
 
 
-def server(state, demo, port, source=None):
+def server(state, demo, port, source=None, transport_manager=None, ble_discover=None):
+    profile_action_lock = threading.Lock()
+
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self):
             path = urlsplit(self.path).path
             if path == '/api/status':
-                body = json.dumps(api_status(state, demo, source)).encode()
+                if transport_manager:
+                    active_source, generation, snapshot = transport_manager.current_snapshot()
+                else:
+                    active_source, generation, snapshot = source, 0, state.get()
+                body = json.dumps(api_status(
+                    state, demo, active_source, generation,
+                    profile_switching_available=transport_manager is not None,
+                    snapshot=snapshot,
+                )).encode()
                 kind = 'application/json'
                 cache = 'no-store'
             elif path in PWA_ASSETS:
@@ -440,7 +609,81 @@ def server(state, demo, port, source=None):
             self.wfile.write(body)
 
         def do_POST(self):
-            self.send_error(405, 'Read-only monitor')
+            path = urlsplit(self.path).path
+            if path not in ('/api/profile', '/api/ble/scan') or transport_manager is None:
+                self.send_error(405, 'Read-only monitor')
+                return
+            expected_host = f'127.0.0.1:{self.server.server_port}'
+            origin = urlsplit(self.headers.get('Origin', ''))
+            fetch_site = self.headers.get('Sec-Fetch-Site')
+            if (self.headers.get('Host') != expected_host or origin.scheme != 'http' or
+                    origin.netloc != expected_host or fetch_site not in (None, 'same-origin')):
+                self.send_error(403, 'Same-origin local profile selection required')
+                return
+            if self.headers.get_content_type() != 'application/json':
+                self.send_error(415, 'JSON required')
+                return
+            try:
+                length = int(self.headers.get('Content-Length', '0'))
+                if not 0 < length <= 1024:
+                    raise ValueError('invalid request size')
+                payload = json.loads(self.rfile.read(length))
+                if path == '/api/ble/scan':
+                    if payload != {}:
+                        raise ValueError('empty JSON object required')
+                    if not profile_action_lock.acquire(blocking=False):
+                        self.send_error(409, 'Another local profile action is in progress')
+                        return
+                    try:
+                        active_source, _, _ = transport_manager.current_snapshot()
+                        if active_source != 'tcp':
+                            self.send_error(409, 'Switch to Wi-Fi monitoring before scanning for Bluetooth grills')
+                            return
+                        devices = asyncio.run(
+                            ble_discover() if ble_discover is not None else discover_ble_profile_names(),
+                        )
+                    except RuntimeError:
+                        self.send_error(501, 'Install optional Bleak to scan for Bluetooth grills')
+                        return
+                    except OSError:
+                        self.send_error(503, 'Bluetooth scan failed; check the adapter and permissions')
+                        return
+                    finally:
+                        profile_action_lock.release()
+                    body = json.dumps({
+                        'devices': devices,
+                        'scan_seconds': BLE_PROFILE_SCAN_SECONDS,
+                        'connected': False,
+                    }).encode()
+                    self.send_response(200)
+                    self.send_header('Content-Type', 'application/json')
+                    self.send_header('Cache-Control', 'no-store')
+                    self.send_header('X-Content-Type-Options', 'nosniff')
+                    self.send_header('Content-Length', str(len(body)))
+                    self.end_headers()
+                    self.wfile.write(body)
+                    return
+                if not isinstance(payload, dict) or set(payload) != {'transport', 'endpoint'}:
+                    raise ValueError('transport and endpoint are required')
+                if not profile_action_lock.acquire(blocking=False):
+                    self.send_error(409, 'Another local profile action is in progress')
+                    return
+                try:
+                    transport, endpoint = validate_profile_target(payload['transport'], payload['endpoint'])
+                    active_source, generation = transport_manager.switch(transport, endpoint)
+                finally:
+                    profile_action_lock.release()
+            except (ValueError, json.JSONDecodeError, TimeoutError) as exc:
+                self.send_error(400, str(exc))
+                return
+            body = json.dumps({'transport': active_source, 'connection_generation': generation}).encode()
+            self.send_response(200)
+            self.send_header('Content-Type', 'application/json')
+            self.send_header('Cache-Control', 'no-store')
+            self.send_header('X-Content-Type-Options', 'nosniff')
+            self.send_header('Content-Length', str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
 
     return ThreadingHTTPServer(('127.0.0.1', port), Handler)
 
@@ -520,7 +763,7 @@ def main():
             parser.error(f'invalid demo configuration: {exc}')
     state = Snapshot()
     source = 'demo' if args.demo else 'ble' if args.ble_name else 'tcp'
-    httpd = server(state, args.demo, args.port, source=source)
+    httpd = None
     mqtt_bridge = None
     if args.mqtt_host:
         try:
@@ -567,14 +810,20 @@ def main():
             state.publish(configured_demo, count_valid=False)
             time.sleep(1)
     worker_stop = threading.Event()
+    transport_manager = None
+    thread = None
     if args.demo:
-        target, worker_args = simulate, ()
-    elif args.ble_name:
-        target, worker_args = receive_ble_worker, (args.ble_name, state, worker_stop)
+        thread = threading.Thread(target=simulate, daemon=True)
+        thread.start()
+    elif args.mqtt_host:
+        target, worker_args = ((receive_ble_worker, (args.ble_name, state, worker_stop))
+                               if args.ble_name else (receive, (str(args.ip), 20, state, worker_stop)))
+        thread = threading.Thread(target=target, args=worker_args, daemon=True)
+        thread.start()
     else:
-        target, worker_args = receive, (str(args.ip), 20, state, worker_stop)
-    thread = threading.Thread(target=target, args=worker_args, daemon=True)
-    thread.start()
+        transport, endpoint = ('ble', args.ble_name) if args.ble_name else ('tcp', str(args.ip))
+        transport_manager = ReadOnlyTransportManager(state, transport, endpoint)
+    httpd = server(state, args.demo, args.port, source=source, transport_manager=transport_manager)
     print(f'Open http://127.0.0.1:{httpd.server_port}', flush=True)
     try:
         httpd.serve_forever()
@@ -582,6 +831,8 @@ def main():
         pass
     finally:
         worker_stop.set()
+        if transport_manager is not None:
+            transport_manager.close()
         httpd.server_close()
         if mqtt_bridge is not None:
             mqtt_bridge.stop()

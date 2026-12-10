@@ -4,6 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.Locale
 
 class DisplayUnitTest {
     @Test
@@ -26,10 +27,25 @@ class DisplayUnitTest {
             temperatureForDisplay(93.3, 200, "fahrenheit", DisplayUnit.FAHRENHEIT)!!,
             0.0,
         )
+        assertEquals(0, temperatureDisplayFractionDigits("fahrenheit", DisplayUnit.FAHRENHEIT))
+        assertEquals(1, temperatureDisplayFractionDigits("fahrenheit", DisplayUnit.CELSIUS))
+        assertEquals("200", formatTemperatureForDisplay(93.3, 200, "fahrenheit", DisplayUnit.FAHRENHEIT, Locale.US))
         assertEquals(
             80.0,
             temperatureForDisplay(26.7, 80, "fahrenheit", DisplayUnit.FAHRENHEIT)!!,
             0.0,
+        )
+    }
+
+    @Test
+    fun missingNativeValueDoesNotRoundTripThroughRoundedCelsius() {
+        assertEquals(
+            null as Double?,
+            temperatureForDisplay(93.3, null, "fahrenheit", DisplayUnit.FAHRENHEIT),
+        )
+        assertEquals(
+            null as Double?,
+            temperatureForDisplay(null, 200, "celsius", DisplayUnit.CELSIUS),
         )
     }
 
@@ -40,6 +56,10 @@ class DisplayUnitTest {
             temperatureForDisplay(26.7, 80, "fahrenheit", DisplayUnit.CELSIUS)!!,
             0.0,
         )
+        assertEquals(0, temperatureDisplayFractionDigits("celsius", DisplayUnit.CELSIUS))
+        assertEquals(1, temperatureDisplayFractionDigits("celsius", DisplayUnit.FAHRENHEIT))
+        assertEquals("93", formatTemperatureForDisplay(93.0, 199, "celsius", DisplayUnit.CELSIUS, Locale.US))
+        assertEquals("93.3", formatTemperatureForDisplay(93.3, 200, "fahrenheit", DisplayUnit.CELSIUS, Locale.US))
         assertEquals(
             212.0,
             temperatureForDisplay(100.0, 212, "celsius", DisplayUnit.FAHRENHEIT)!!,

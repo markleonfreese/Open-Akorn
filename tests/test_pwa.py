@@ -5,14 +5,16 @@ import threading
 import unittest
 import xml.etree.ElementTree as ET
 from pathlib import Path
-from urllib.request import urlopen
+from urllib.error import HTTPError
+from urllib.request import Request, urlopen
 
-from monitor import Snapshot, server
+from monitor import FRAME, Snapshot, decode, server
 
 
 class PwaTests(unittest.TestCase):
     def setUp(self):
-        self.httpd = server(Snapshot(), False, 0, source='tcp')
+        self.snapshot = Snapshot()
+        self.httpd = server(self.snapshot, False, 0, source='tcp')
         self.worker = threading.Thread(target=self.httpd.serve_forever, daemon=True)
         self.worker.start()
         self.base = f'http://127.0.0.1:{self.httpd.server_port}'
@@ -32,6 +34,33 @@ class PwaTests(unittest.TestCase):
         sizes = {icon['sizes'] for icon in manifest['icons']}
         self.assertTrue({'192x192', '512x512'} <= sizes)
 
+    def test_dashboard_hides_live_state_when_freshness_contract_is_missing_or_stale(self):
+        root = Path(__file__).resolve().parents[1]
+        html = (root / 'pwa' / 'index.html').read_text()
+        app = (root / 'pwa' / 'app.js').read_text()
+        history = (root / 'pwa' / 'session-history.js').read_text()
+        self.assertLess(html.index('src="/session-history.js"'), html.index('src="/app.js"'))
+        self.assertIn('window.OpenAkornSessionHistory.isFreshRealReading(payload)', app)
+        self.assertIn("state === 'live' && !live", app)
+        self.assertIn('Reading is stale or unverified', app)
+        self.assertIn('No fresh reading is shown.', app)
+        self.assertIn('payload.age_seconds >= 0', history)
+        self.assertIn('payload.age_seconds <= MAX_FRESH_READING_AGE_SECONDS', history)
+
+    def test_open_lid_exercise_is_simulator_only_and_never_changes_live_readings(self):
+        root = Path(__file__).resolve().parents[1]
+        html = (root / 'pwa' / 'index.html').read_text()
+        app = (root / 'pwa' / 'app.js').read_text()
+        worker = (root / 'pwa' / 'service-worker.js').read_text()
+        self.assertIn('id="openLidSimulation"', html)
+        self.assertIn('simulation only', html)
+        self.assertIn('never controls a grill or changes the readings above', html)
+        self.assertLess(html.index('src="/open-lid-mode.js"'), html.index('src="/app.js"'))
+        self.assertIn("const isDemo = payload?.demo === true || payload?.source === 'demo'", app)
+        self.assertIn('openLidSimulationSection.hidden = !isDemo', app)
+        self.assertIn("'open-akorn-shell-v24'", worker)
+        self.assertIn("'/open-lid-mode.js'", worker)
+
     def test_display_unit_preference_is_local_while_graph_history_and_ha_remain_celsius(self):
         root = Path(__file__).resolve().parents[1]
         html = (root / 'pwa' / 'index.html').read_text()
@@ -42,13 +71,33 @@ class PwaTests(unittest.TestCase):
         self.assertIn('Graphs, session history and Home Assistant use Celsius', html)
         self.assertIn("localStorage?.getItem(`open-akorn-display-unit-v1:${location.origin}`)", script)
         self.assertIn('window.OpenAkornTemperatureDisplay.format', script)
-        self.assertIn("'open-akorn-shell-v16'", worker)
+        self.assertIn('maxlength="70"', html)
+        self.assertIn("'open-akorn-shell-v24'", worker)
         self.assertIn('src="/temperature-display.js"', html)
         self.assertIn("localStorage?.getItem('open-akorn-chamber-alerts-v1')", script)
         self.assertIn("const summary = ['pit', 'probe1', 'probe2']", script)
+        self.assertIn('Unclassified raw setting 0x', script)
+        self.assertIn("reading?.timer_raw?.toLowerCase() === '1000'", script)
+
+    def test_pwa_profiles_are_local_explicit_and_reset_live_session_on_gateway_switch(self):
+        root = Path(__file__).resolve().parents[1]
+        html = (root / 'pwa' / 'index.html').read_text()
+        script = (root / 'pwa' / 'app.js').read_text()
+        profiles = (root / 'pwa' / 'grill-profiles.js').read_text()
+        for field in ('savedGrillProfile', 'grillProfileName', 'grillProfileTransport', 'grillProfileEndpoint',
+                      'saveGrillProfile', 'connectGrillProfile', 'forgetGrillProfile'):
+            self.assertIn(f'id="{field}"', html)
+        self.assertIn('Profiles stay in this browser', html)
+        self.assertIn('open-akorn-grill-profiles-v1', profiles)
+        self.assertIn('const MAX_PROFILES = 12', profiles)
+        self.assertIn('payload?.profile_switching_available !== true', script)
+        self.assertIn("fetch('/api/profile'", script)
+        self.assertIn("method: 'POST'", script)
+        self.assertIn('temperatureSamples = []', script)
+        self.assertIn('grillProfileStatus', script)
 
     def test_app_shell_assets_are_served_but_status_is_not_cached(self):
-        for path in ('/', '/app.js', '/session-history.js', '/temperature-display.js', '/probe-target-alerts.js', '/chamber-drift-alerts.js', '/styles.css', '/service-worker.js',
+        for path in ('/', '/app.js', '/grill-profiles.js', '/session-history.js', '/temperature-display.js', '/controller-message-help.js', '/probe-target-alerts.js', '/chamber-drift-alerts.js', '/open-lid-mode.js', '/styles.css', '/service-worker.js',
                      '/icon.svg', '/icon-192.png', '/icon-512.png'):
             with self.subTest(path=path), urlopen(self.base + path, timeout=3) as response:
                 self.assertEqual(response.status, 200)
@@ -69,18 +118,302 @@ class PwaTests(unittest.TestCase):
         self.assertEqual(payload['reconnect_count'], 0)
         self.assertEqual(payload['protocol_profile'], 'apk-2.0.8-20-byte-status')
         self.assertEqual(payload['protocol_validation'], 'static-only')
+        self.assertFalse(payload['profile_switching_available'])
+        self.assertEqual(payload['connection_generation'], 0)
+
+    def test_profile_switch_api_requires_same_origin_and_accepts_only_profile_metadata(self):
+        class FakeManager:
+            def __init__(self, state):
+                self.target = ('tcp', 0)
+                self.requests = []
+                self.state = state
+
+            def current_snapshot(self):
+                return (*self.target, self.state.get())
+
+            def switch(self, transport, endpoint):
+                self.requests.append((transport, endpoint))
+                self.target = (transport, self.target[1] + 1)
+                return self.target
+
+        manager = FakeManager(self.snapshot)
+        httpd = server(self.snapshot, False, 0, source='tcp', transport_manager=manager)
+        worker = threading.Thread(target=httpd.serve_forever, daemon=True)
+        worker.start()
+        base = f'http://127.0.0.1:{httpd.server_port}'
+        try:
+            with urlopen(base + '/api/status', timeout=3) as response:
+                status = json.load(response)
+            self.assertTrue(status['profile_switching_available'])
+            self.assertEqual(status['connection_generation'], 0)
+
+            blocked = Request(
+                base + '/api/profile',
+                data=b'{"transport":"tcp","endpoint":"192.168.1.50"}',
+                headers={'Origin': 'http://attacker.invalid', 'Content-Type': 'application/json'},
+                method='POST',
+            )
+            with self.assertRaises(HTTPError) as error:
+                urlopen(blocked, timeout=3)
+            self.assertEqual(error.exception.code, 403)
+            error.exception.read()
+            error.exception.close()
+            self.assertEqual(manager.requests, [])
+
+            allowed = Request(
+                base + '/api/profile',
+                data=b'{"transport":"ble","endpoint":"Akorn-ABC"}',
+                headers={'Origin': base, 'Content-Type': 'application/json', 'Sec-Fetch-Site': 'same-origin'},
+                method='POST',
+            )
+            with urlopen(allowed, timeout=3) as response:
+                result = json.load(response)
+            self.assertEqual(result, {'transport': 'ble', 'connection_generation': 1})
+            self.assertEqual(manager.requests, [('ble', 'Akorn-ABC')])
+            with urlopen(base + '/api/status', timeout=3) as response:
+                switched_status = json.load(response)
+            self.assertEqual(switched_status['source'], 'ble')
+            self.assertEqual(switched_status['connection_generation'], 1)
+            self.assertNotIn('Akorn-ABC', json.dumps(switched_status))
+        finally:
+            httpd.shutdown()
+            httpd.server_close()
+            worker.join(3)
+
+    def test_ble_scan_api_is_same_origin_bounded_and_returns_names_without_connecting(self):
+        class FakeManager:
+            def current_snapshot(self):
+                return 'tcp', 0, self.state.get()
+
+            def __init__(self, state):
+                self.state = state
+
+            def switch(self, *_args):
+                raise AssertionError('discovery must not connect or switch profiles')
+
+        scan_calls = []
+
+        async def discover():
+            scan_calls.append(True)
+            return ['Akorn-ABC']
+
+        httpd = server(self.snapshot, False, 0, source='ble', transport_manager=FakeManager(self.snapshot), ble_discover=discover)
+        worker = threading.Thread(target=httpd.serve_forever, daemon=True)
+        worker.start()
+        base = f'http://127.0.0.1:{httpd.server_port}'
+        try:
+            denied = Request(
+                base + '/api/ble/scan', data=b'{}',
+                headers={'Origin': 'http://attacker.invalid', 'Content-Type': 'application/json'}, method='POST',
+            )
+            with self.assertRaises(HTTPError) as error:
+                urlopen(denied, timeout=3)
+            self.assertEqual(error.exception.code, 403)
+            error.exception.read()
+            error.exception.close()
+            self.assertEqual(scan_calls, [])
+
+            allowed = Request(
+                base + '/api/ble/scan', data=b'{}',
+                headers={'Origin': base, 'Content-Type': 'application/json', 'Sec-Fetch-Site': 'same-origin'}, method='POST',
+            )
+            with urlopen(allowed, timeout=3) as response:
+                payload = json.load(response)
+                self.assertEqual(response.headers['Cache-Control'], 'no-store')
+            self.assertEqual(payload, {'devices': ['Akorn-ABC'], 'scan_seconds': 5, 'connected': False})
+            self.assertEqual(scan_calls, [True])
+        finally:
+            httpd.shutdown()
+            httpd.server_close()
+            worker.join(3)
+
+    def test_ble_scan_is_rejected_during_ble_monitoring(self):
+        scan_calls = []
+
+        class FakeManager:
+            def current_snapshot(self):
+                return 'ble', 0, self.state.get()
+
+            def __init__(self, state):
+                self.state = state
+
+        async def discover():
+            scan_calls.append(True)
+            return ['Akorn-ABC']
+
+        httpd = server(self.snapshot, False, 0, transport_manager=FakeManager(self.snapshot), ble_discover=discover)
+        worker = threading.Thread(target=httpd.serve_forever, daemon=True)
+        worker.start()
+        base = f'http://127.0.0.1:{httpd.server_port}'
+        try:
+            request = Request(
+                base + '/api/ble/scan', data=b'{}',
+                headers={'Origin': base, 'Content-Type': 'application/json', 'Sec-Fetch-Site': 'same-origin'}, method='POST',
+            )
+            with self.assertRaises(HTTPError) as error:
+                urlopen(request, timeout=3)
+            self.assertEqual(error.exception.code, 409)
+            self.assertIn('Switch to Wi-Fi monitoring', error.exception.read().decode())
+            error.exception.close()
+            self.assertEqual(scan_calls, [])
+        finally:
+            httpd.shutdown()
+            httpd.server_close()
+            worker.join(3)
+
+    def test_profile_switch_waits_for_no_ble_scan_in_progress(self):
+        scan_started = threading.Event()
+        release_scan = threading.Event()
+
+        class FakeManager:
+            def __init__(self, state):
+                self.state = state
+                self.switch_calls = []
+
+            def current_snapshot(self):
+                return 'tcp', 0, self.state.get()
+
+            def switch(self, transport, endpoint):
+                self.switch_calls.append((transport, endpoint))
+                return transport, 1
+
+        manager = FakeManager(self.snapshot)
+
+        async def discover():
+            scan_started.set()
+            if not release_scan.wait(3):
+                raise OSError('synthetic scan timeout')
+            return ['Akorn-ABC']
+
+        httpd = server(self.snapshot, False, 0, transport_manager=manager, ble_discover=discover)
+        worker = threading.Thread(target=httpd.serve_forever, daemon=True)
+        worker.start()
+        base = f'http://127.0.0.1:{httpd.server_port}'
+        scan_result = []
+        scan_error = []
+
+        def run_scan():
+            request = Request(
+                base + '/api/ble/scan', data=b'{}',
+                headers={'Origin': base, 'Content-Type': 'application/json', 'Sec-Fetch-Site': 'same-origin'}, method='POST',
+            )
+            try:
+                with urlopen(request, timeout=4) as response:
+                    scan_result.append(json.load(response))
+            except Exception as exc:
+                scan_error.append(exc)
+
+        scan_worker = threading.Thread(target=run_scan, daemon=True)
+        scan_worker.start()
+        try:
+            self.assertTrue(scan_started.wait(2), 'synthetic scan did not start')
+            request = Request(
+                base + '/api/profile', data=b'{"transport":"tcp","endpoint":"192.168.1.50"}',
+                headers={'Origin': base, 'Content-Type': 'application/json', 'Sec-Fetch-Site': 'same-origin'}, method='POST',
+            )
+            with self.assertRaises(HTTPError) as error:
+                urlopen(request, timeout=3)
+            self.assertEqual(error.exception.code, 409)
+            error.exception.read()
+            error.exception.close()
+            self.assertEqual(manager.switch_calls, [])
+        finally:
+            release_scan.set()
+            scan_worker.join(4)
+            httpd.shutdown()
+            httpd.server_close()
+            worker.join(3)
+        self.assertFalse(scan_worker.is_alive())
+        self.assertEqual(scan_error, [])
+        self.assertEqual(scan_result, [{'devices': ['Akorn-ABC'], 'scan_seconds': 5, 'connected': False}])
+
+    def test_ble_scanner_ui_only_fills_name_and_never_auto_connects(self):
+        root = Path(__file__).resolve().parents[1]
+        html = (root / 'pwa' / 'index.html').read_text()
+        script = (root / 'pwa' / 'app.js').read_text()
+        self.assertIn('id="bleScanner"', html)
+        self.assertIn('id="scanBleGrills"', html)
+        self.assertIn("fetch('/api/ble/scan'", script)
+        self.assertIn('grillProfileEndpoint.value = name', script)
+        self.assertIn('Save or connect explicitly when ready', script)
+        self.assertIn("grillProfileTransport.value = profile.transport", script)
+        self.assertIn('updateBleScannerVisibility();', script)
+        self.assertIn("latestStatusPayload?.source !== 'tcp'", script)
+        self.assertIn('Bluetooth monitoring is active. Switch to Wi-Fi', script)
+        self.assertNotIn("connectGrillProfile.click()", script)
+
+    def test_profile_switch_api_rejects_malformed_body_and_mqtt_or_demo_gateway_has_no_switcher(self):
+        class FakeManager:
+            def current_snapshot(self):
+                return 'tcp', 0, self.state.get()
+
+            def __init__(self, state):
+                self.state = state
+
+            def switch(self, transport, endpoint):
+                raise AssertionError('invalid profile must not switch')
+
+        manager = FakeManager(self.snapshot)
+        httpd = server(self.snapshot, False, 0, source='tcp', transport_manager=manager)
+        worker = threading.Thread(target=httpd.serve_forever, daemon=True)
+        worker.start()
+        base = f'http://127.0.0.1:{httpd.server_port}'
+        try:
+            invalid = Request(
+                base + '/api/profile', data=b'{"transport":"tcp","endpoint":"8.8.8.8"}',
+                headers={'Origin': base, 'Content-Type': 'application/json'}, method='POST',
+            )
+            with self.assertRaises(HTTPError) as error:
+                urlopen(invalid, timeout=3)
+            self.assertEqual(error.exception.code, 400)
+            error.exception.read()
+            error.exception.close()
+        finally:
+            httpd.shutdown()
+            httpd.server_close()
+            worker.join(3)
+
+        unavailable = server(self.snapshot, True, 0, source='demo')
+        worker = threading.Thread(target=unavailable.serve_forever, daemon=True)
+        worker.start()
+        base = f'http://127.0.0.1:{unavailable.server_port}'
+        try:
+            with urlopen(base + '/api/status', timeout=3) as response:
+                status = json.load(response)
+            self.assertFalse(status['profile_switching_available'])
+            blocked = Request(
+                base + '/api/profile', data=b'{"transport":"tcp","endpoint":"192.168.1.50"}',
+                headers={'Origin': base, 'Content-Type': 'application/json'}, method='POST',
+            )
+            with self.assertRaises(HTTPError) as error:
+                urlopen(blocked, timeout=3)
+            self.assertEqual(error.exception.code, 405)
+            error.exception.read()
+            error.exception.close()
+        finally:
+            unavailable.shutdown()
+            unavailable.server_close()
+            worker.join(3)
+
+    def test_status_api_preserves_raw_fan_value_and_timer_unset_marker(self):
+        self.snapshot.publish(decode(FRAME, 20))
+        with urlopen(self.base + '/api/status', timeout=3) as response:
+            payload = json.load(response)
+        self.assertEqual(payload['reading']['fan_raw'], 4146)
+        self.assertEqual(payload['reading']['timer_raw'], '1000')
+        self.assertIsNone(payload['reading']['controller_timer_minutes'])
 
     def test_chamber_alert_controls_require_real_fresh_samples_and_are_non_controlling(self):
         root = Path(__file__).resolve().parents[1]
         html = (root / 'pwa' / 'index.html').read_text()
         script = (root / 'pwa' / 'app.js').read_text()
+        freshness = (root / 'pwa' / 'session-history.js').read_text()
         tracker = (root / 'pwa' / 'chamber-drift-alerts.js').read_text()
         for field in ('chamberAlertForm', 'chamberHighC', 'chamberLowC', 'chamberDwellSeconds', 'chamberHysteresisC', 'testChamberAlert'):
             self.assertIn(f'id="{field}"', html)
-        self.assertIn("payload?.demo !== true", script)
-        self.assertIn("payload?.state === 'live'", script)
-        self.assertIn("payload.age_seconds <= 5", script)
-        self.assertIn("['tcp', 'ble'].includes(payload?.source)", script)
+        self.assertIn('window.OpenAkornSessionHistory.isFreshRealReading(payload)', script)
+        self.assertIn('payload.age_seconds >= 0', freshness)
+        self.assertIn('payload.age_seconds <= MAX_FRESH_READING_AGE_SECONDS', freshness)
         self.assertIn("localStorage?.getItem('open-akorn-chamber-alerts-v1')", script)
         self.assertIn('LIVE_ALERTS_PROTOCOL_VALIDATED = false', tracker)
         self.assertIn('Live chamber notices are locked until physical protocol validation', script)
@@ -91,6 +424,7 @@ class PwaTests(unittest.TestCase):
         root = Path(__file__).resolve().parents[1]
         html = (root / 'pwa' / 'index.html').read_text()
         script = (root / 'pwa' / 'app.js').read_text()
+        help_script = (root / 'pwa' / 'controller-message-help.js').read_text()
         styles = (root / 'pwa' / 'styles.css').read_text()
         self.assertIn('id="pitTarget">—</strong> <span class="temperature-unit">', html)
         self.assertIn('id="probe1Target">—</strong> <span class="temperature-unit">', html)
@@ -99,7 +433,8 @@ class PwaTests(unittest.TestCase):
         self.assertIn('return window.OpenAkornTemperatureDisplay.format(', script)
         self.assertIn("reading?.alarm === false ? 'Inactive' : 'Unknown'", script)
         self.assertIn("reading?.controller_error_code", script)
-        self.assertIn('meaning unverified', script)
+        self.assertIn('controllerMessageHelp', script)
+        self.assertIn('Auto-Kamado manual', help_script)
         self.assertIn('@media (max-width: 520px)', styles)
         self.assertIn('flex: 0 0 20px; width: 20px;', styles)
 
@@ -112,6 +447,7 @@ class PwaTests(unittest.TestCase):
         self.assertIn('grill addresses and Bluetooth names are excluded', script)
         self.assertIn('Valid frames: ${count(payload?.valid_frame_count)}', script)
         self.assertIn('Rejected frames: ${count(payload?.rejected_frame_count)}', script)
+        self.assertIn("Last rejected frame: ${rejectedFrameCodes.includes(payload?.last_rejected_frame_code)", script)
         self.assertIn('Reconnects: ${count(payload?.reconnect_count)}', script)
         self.assertIn('Connection: ${sources.includes(payload?.source)', script)
         self.assertNotRegex(script, r'\b(?:ipInput|bleNameInput|BluetoothDevice\.address)\b.*diagnostic')
@@ -170,7 +506,7 @@ class PwaTests(unittest.TestCase):
         html = (root / 'pwa' / 'index.html').read_text()
         script = (root / 'pwa' / 'app.js').read_text()
         self.assertIn('id="temperatureChart"', html)
-        self.assertIn('°C · fresh samples from this connection. Gaps stay visible.', html)
+        self.assertIn('°C · vertical axis scales to recorded temperatures. Gaps stay visible.', html)
         self.assertIn('if (graphSource !== null && source !== graphSource) temperatureSamples = []', script)
         self.assertIn('if (temperatureSamples.length > 720) temperatureSamples.shift()', script)
         self.assertIn('const maximumGapMs = archivedSamples ? 120_000 : 15_000', script)
@@ -191,7 +527,8 @@ class PwaTests(unittest.TestCase):
         self.assertIn('const MAX_SESSIONS = 8', history)
         self.assertIn('const MAX_SAMPLES = 720', history)
         self.assertIn('const SAMPLE_INTERVAL_MS = 60_000', history)
-        self.assertIn("payload?.state !== 'live'", history)
+        self.assertIn('if (!isFreshRealReading(payload))', history)
+        self.assertIn('payload.age_seconds >= 0', history)
         self.assertIn("!['tcp', 'ble'].includes(session.source)", history)
         self.assertIn('cookSessions.record(payload)', script)
         self.assertIn('window.OpenAkornSessionHistory.toCsv(sessions)', script)
@@ -249,15 +586,39 @@ class PwaTests(unittest.TestCase):
         root = Path(__file__).resolve().parents[1]
         html = (root / 'pwa/index.html').read_text()
         script = (root / 'pwa/app.js').read_text()
+        freshness = (root / 'pwa/session-history.js').read_text()
         tracker = (root / 'pwa/probe-target-alerts.js').read_text()
         self.assertIn('id="enableProbeTargetAlerts"', html)
         self.assertIn('Not a food-safety alert.', html)
         self.assertIn("document.visibilityState === 'visible'", script)
-        self.assertIn("['tcp', 'ble'].includes(payload?.source)", script)
-        self.assertIn('payload.age_seconds <= 5', script)
+        self.assertIn('window.OpenAkornSessionHistory.isFreshRealReading(payload)', script)
+        self.assertIn("['tcp', 'ble'].includes(payload?.source)", freshness)
+        self.assertIn('payload.age_seconds <= MAX_FRESH_READING_AGE_SECONDS', freshness)
         self.assertIn('probeTargetAlertTracker.breakContinuity()', script)
-        self.assertIn("payload?.demo !== true", script)
         self.assertIn('before.current < target && current >= target', tracker)
+        self.assertIn('displayTemperatureWithUnit(event.targetC, event.targetF, event.nativeUnit)', script)
+        self.assertIsNone(re.search(r'fetch\([^)]*(command|setTemp|fan|timer)', script, re.IGNORECASE))
+
+    def test_pit_target_alert_is_opt_in_fresh_real_only_and_uses_native_unit(self):
+        root = Path(__file__).resolve().parents[1]
+        html = (root / 'pwa/index.html').read_text()
+        script = (root / 'pwa/app.js').read_text()
+        freshness = (root / 'pwa/session-history.js').read_text()
+        tracker = (root / 'pwa/probe-target-alerts.js').read_text()
+        service_worker = (root / 'pwa/service-worker.js').read_text()
+        self.assertIn('id="enablePitTargetAlert"', html)
+        self.assertIn('id="pitTargetAlertNote"', html)
+        self.assertIn('updatePitTargetAlerts(payload)', script)
+        self.assertIn('window.OpenAkornSessionHistory.isFreshRealReading(payload)', script)
+        self.assertIn("document.visibilityState === 'visible'", script)
+        self.assertIn("['tcp', 'ble'].includes(payload?.source)", freshness)
+        self.assertIn('payload.age_seconds <= MAX_FRESH_READING_AGE_SECONDS', freshness)
+        self.assertIn('pitTargetAlertTracker.breakContinuity()', script)
+        self.assertIn("nativeUnit === 'celsius' ? pit?.current_c", tracker)
+        self.assertIn("nativeUnit === 'fahrenheit' ? pit?.current_f", tracker)
+        self.assertIn("localStorage?.setItem('open-akorn-pit-target-alerts-v1'", script)
+        self.assertIn("Notification.permission !== 'granted'", script)
+        self.assertIn("open-akorn-shell-v24", service_worker)
         self.assertIsNone(re.search(r'fetch\([^)]*(command|setTemp|fan|timer)', script, re.IGNORECASE))
 
 

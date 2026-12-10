@@ -2,6 +2,11 @@
     <string name="app_name">Open-Akorn</string>
     <string name="export_diagnostics">Share connection diagnostics</string>
     <string name="reconnect_selected_grill">Reconnect to selected grill</string>
+    <string name="background_monitoring_channel">Grill monitoring</string>
+    <string name="background_monitoring_channel_description">Shows when read-only grill monitoring continues in the background.</string>
+    <string name="background_monitoring_title">Open-Akorn monitoring</string>
+    <string name="background_monitoring_body">Read-only grill monitoring is active. Tap to return to Open-Akorn.</string>
+    <string name="background_monitoring_detail">Read-only monitoring continues in the background. If Android stops the app, the last live session reconnects when Open-Akorn opens again. Tap Disconnect to stop and clear auto-resume.</string>
     <string name="diagnostics_chooser">Share sanitised diagnostics</string>
     <string name="diagnostics_subject">Open-Akorn connection diagnostics</string>
     <string name="tcp_connection_lost_retrying">TCP status stopped. Retrying the read-only connection in %1$d seconds…</string>
@@ -34,12 +39,18 @@
     <string name="manual">Manual</string>
     <string name="fan_manual_reported">Manual %1$d%% (reported)</string>
     <string name="fan_mode_reported">%1$s (reported)</string>
+    <string name="fan_unclassified_raw">Unclassified raw setting 0x%1$s; meaning unverified</string>
     <string name="controller_timer_reported">Controller timer reports %1$s</string>
     <string name="controller_timer_unknown">Controller timer not reported</string>
+    <string name="controller_timer_not_set">Controller timer reports not set (APK-derived)</string>
     <string name="alarm_active">Active</string>
     <string name="alarm_not_reported_active">Not reported active</string>
     <string name="controller_message_not_reported">Controller message: Not reported</string>
-    <string name="controller_message_reported">Controller message: %1$s reported; meaning unverified</string>
+    <string name="controller_message_reported">Controller message: %1$s reported</string>
+    <string name="controller_message_generic_help">Check the controller display and the official Auto-Kamado manual; this code is not explained here.</string>
+    <string name="controller_message_erh_help">Auto-Kamado manual: possible causes include a dirty main heat sensor or temperature above 750°F. The code alone does not identify the cause; check the panel and follow the manual’s overheat instructions if needed.</string>
+    <string name="controller_message_erp_help">Auto-Kamado manual: check the main heat-sensor connection and pins, clean the sensor, and seek service if the code persists.</string>
+    <string name="controller_message_erf_help">Auto-Kamado manual: check the fan connection and wiring for damage; seek service if the code persists.</string>
     <string name="native_unit_status">Controller reports %1$s · dashboard displays %2$s</string>
     <string name="native_unit_unknown">Controller unit is not reported</string>
     <string name="celsius">Celsius</string>
@@ -65,10 +76,10 @@
     <string name="enable_probe_target_alerts">Enable probe target alerts</string>
     <string name="probe_target_alerts_enabled">Disable probe target alerts</string>
     <string name="probe_target_alerts_blocked">Notifications blocked in Android settings</string>
-    <string name="probe_target_alerts_limit">Uses the controller-reported target and fresh readings while this app is open and connected. Not a food-safety alert.</string>
-    <string name="probe_target_alerts_enabled_detail">Probe target alerts are enabled for fresh readings while the app is open.</string>
+    <string name="probe_target_alerts_limit">Uses the controller-reported target and fresh readings while Android monitoring is active, including when you switch apps. Not a food-safety alert.</string>
+    <string name="probe_target_alerts_enabled_detail">Probe target alerts are enabled for fresh readings while Android monitoring is active.</string>
     <string name="probe_target_alerts_disabled_detail">Probe target alerts are disabled.</string>
-    <string name="probe_target_notification_permission_pending">Allow notifications for local probe target alerts. Alerts still require this app to stay open and connected.</string>
+    <string name="probe_target_notification_permission_pending">Allow notifications for local probe target alerts while Android monitoring is active.</string>
     <string name="probe_target_notification_permission_denied">Notifications are blocked. Check Android notification settings to enable probe target alerts.</string>
     <string name="probe_target_notification_title">Probe %1$d reached target</string>
     <string name="probe_target_notification_body">Reported target %1$.1f %2$s reached. Check the food with a separate thermometer; this is not a food-safety alert.</string>
@@ -96,8 +107,20 @@
     <string name="chamber_alert_channel_description">Optional local high/low chamber notices and a clearly labeled test notification.</string>
     <string name="probe_target_notification_channel">Probe target alerts</string>
     <string name="probe_target_notification_channel_description">Local alerts when fresh connected probe readings cross controller-reported targets. Not food-safety guidance.</string>
+    <string name="enable_pit_target_alert">Enable grill target alert</string>
+    <string name="pit_target_alert_enabled">Disable grill target alert</string>
+    <string name="pit_target_alert_blocked">Notifications blocked in Android settings</string>
+    <string name="pit_target_alert_limit">Optional local notice when a fresh pit reading crosses the unchanged controller-reported grill target. Android monitoring must remain active. Does not change the target; not a safety alarm.</string>
+    <string name="pit_target_alerts_enabled_detail">Grill target alert is enabled for fresh readings while Android monitoring is active.</string>
+    <string name="pit_target_alerts_disabled_detail">Grill target alert is disabled.</string>
+    <string name="pit_target_notification_permission_pending">Allow notifications for the local grill target alert while Android monitoring is active.</string>
+    <string name="pit_target_notification_permission_denied">Notifications are blocked. Check Android settings to enable the grill target alert.</string>
+    <string name="pit_target_notification_title">Grill target reached</string>
+    <string name="pit_target_notification_body">Reported target %1$.1f %2$s reached. Convenience notice only; not a safety alarm.</string>
+    <string name="pit_target_notification_channel">Grill target alert</string>
+    <string name="pit_target_notification_channel_description">Optional local notice when fresh connected pit readings cross the unchanged controller-reported target.</string>
     <string name="temperature_graph">Temperature graph</string>
-    <string name="graph_current_session_only">°C · fresh samples from this connection only; graphs and exported history stay in Celsius. Gaps stay visible.</string>
+    <string name="graph_current_session_only">°C · vertical axis scales to recorded temperatures; graphs and exported history stay in Celsius. Gaps stay visible.</string>
     <string name="graph_waiting">Temperature graph. Waiting for fresh samples.</string>
     <string name="graph_legend">Pit green · Probe 1 amber · Probe 2 blue · dashed lines show reported targets.</string>
     <string name="cook_sessions">Cook sessions</string>
@@ -145,6 +168,25 @@
     <string name="demo_connection_failed">SIMULATION — connection unavailable; no telemetry received.</string>
     <string name="demo_fixture_unavailable">The bundled demo fixture could not be read.</string>
     <string name="run_simulation">Run simulation</string>
+    <string name="open_lid_simulation_title">Open Lid Mode · simulation only</string>
+    <string name="open_lid_simulation_idle">No simulated event. Configure the simulated fan report as Auto to run a cycle.</string>
+    <string name="open_lid_simulation_help">Synthetic trend only: a 3°C fall across three fresh samples suggests a possible opening; three distinct rises simulate handback. These candidate rules are not validated for cooking. No grill commands are sent.</string>
+    <string name="open_lid_run_simulation">Run simulated opening and recovery</string>
+    <string name="open_lid_unknown_ack_simulation">Run with unknown pause acknowledgement</string>
+    <string name="open_lid_operator_override">Simulate operator fan change</string>
+    <string name="open_lid_link_loss">Simulate connection loss</string>
+    <string name="open_lid_reset_simulation">Reset simulation</string>
+    <string name="open_lid_not_eligible">Not started: simulation requires a reported Auto fan mode, target and no active alarm.</string>
+    <string name="open_lid_watch_status">Watching synthetic samples. Previous fan report: %1$s.</string>
+    <string name="open_lid_possible_open">Possible lid opening. Simulated pause request sent to the mock only.</string>
+    <string name="open_lid_pause_confirmed">Possible opening · simulated pause acknowledged. No controller was contacted.</string>
+    <string name="open_lid_pause_unknown">Possible opening · pause acknowledgement unknown; simulated automatic handback is blocked.</string>
+    <string name="open_lid_restored">Possible closure from rising temperature. Simulated handback to previous fan report: %1$s. Not a live command.</string>
+    <string name="open_lid_operator_override_status">Operator changed the simulated fan report. Automatic handback is cancelled.</string>
+    <string name="open_lid_link_loss_status">Connection lost in simulation. Fan state is unknown; no automatic handback is attempted.</string>
+    <string name="open_lid_unknown_status">Sample became stale, invalid or changed context. Simulated fan state is unknown; no handback.</string>
+    <string name="open_lid_alarm_status">An alarm is active in the simulation. It remains independent; Open Lid Mode is blocked.</string>
+    <string name="open_lid_reset_status">Simulation reset. No fan command was sent.</string>
     <string-array name="demo_unit_options">
         <item>Fahrenheit</item>
         <item>Celsius</item>
@@ -157,9 +199,9 @@
     </string-array>
     <string-array name="demo_controller_message_options">
         <item>Not reported</item>
-        <item>ErH (meaning unverified)</item>
-        <item>ErP (meaning unverified)</item>
-        <item>ErF (meaning unverified)</item>
+        <item>ErH</item>
+        <item>ErP</item>
+        <item>ErF</item>
     </string-array>
     <string-array name="demo_controller_state_options">
         <item>Not reported</item>
