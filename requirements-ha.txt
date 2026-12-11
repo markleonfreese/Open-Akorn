@@ -1,0 +1,2 @@
+# Optional outbound Home Assistant MQTT bridge; the core monitor uses stdlib only.
+paho-mqtt>=2.1,<3
