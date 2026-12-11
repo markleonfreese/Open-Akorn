@@ -234,7 +234,7 @@ class AndroidLayoutContractTests(unittest.TestCase):
             for node in panel.iter()
             if ANDROID + 'id' in node.attrib
         }
-        for name in ('statusText', 'detailText', 'fanStatusText', 'alarmStatusText', 'controllerTimerStatusText', 'controllerMessageStatusText'):
+        for name in ('statusText', 'detailText', 'fanStatusText', 'alarmStatusText', 'controllerTimerStatusText', 'controllerMessageStatusText', 'openLidSimulationStatus'):
             with self.subTest(view=name):
                 self.assertEqual(ids[name].attrib[ANDROID + 'accessibilityLiveRegion'], 'polite')
 
