@@ -140,8 +140,9 @@ class OpenLidModeSimulation {
     }
 
     fun operatorOverride(): OpenLidSimulationState {
-        if (state in setOf(OpenLidSimulationState.POSSIBLE_OPEN, OpenLidSimulationState.PAUSE_REQUESTED,
-                OpenLidSimulationState.PAUSE_CONFIRMED, OpenLidSimulationState.PAUSE_UNKNOWN)
+        if (state in setOf(OpenLidSimulationState.WATCHING, OpenLidSimulationState.POSSIBLE_OPEN,
+                OpenLidSimulationState.PAUSE_REQUESTED, OpenLidSimulationState.PAUSE_CONFIRMED,
+                OpenLidSimulationState.PAUSE_UNKNOWN)
         ) state = OpenLidSimulationState.OVERRIDDEN
         return state
     }

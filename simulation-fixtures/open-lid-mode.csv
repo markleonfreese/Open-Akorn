@@ -59,3 +59,10 @@ disconnect,pause,,,,,,,,,,,PAUSE_REQUESTED
 disconnect,ack,,,,,,,,,,true,PAUSE_CONFIRMED
 disconnect,disconnect,,,,,,,,,,,LINK_LOST
 ineligible,begin,,,manual,demo,celsius,110,true,true,false,,NOT_ELIGIBLE
+override_while_watching,begin,,,auto,demo,celsius,110,true,true,false,,WATCHING
+override_while_watching,observe,1000,110,,,,,,,,,WATCHING
+override_while_watching,override,,,,,,,,,,,OVERRIDDEN
+override_while_watching,observe,2000,109,,,,,,,,,OVERRIDDEN
+override_while_watching,observe,3000,108,,,,,,,,,OVERRIDDEN
+override_while_watching,observe,4000,107,,,,,,,,,OVERRIDDEN
+override_while_watching,pause,,,,,,,,,,,OVERRIDDEN

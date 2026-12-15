@@ -127,7 +127,7 @@
       },
 
       operatorOverride() {
-        if (['POSSIBLE_OPEN', 'PAUSE_REQUESTED', 'PAUSE_CONFIRMED', 'PAUSE_UNKNOWN'].includes(state)) {
+        if (['WATCHING', 'POSSIBLE_OPEN', 'PAUSE_REQUESTED', 'PAUSE_CONFIRMED', 'PAUSE_UNKNOWN'].includes(state)) {
           state = 'OVERRIDDEN';
         }
         return state;

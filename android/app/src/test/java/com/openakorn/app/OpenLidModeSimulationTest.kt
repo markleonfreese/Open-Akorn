@@ -13,7 +13,7 @@ class OpenLidModeSimulationTest {
         val rows = File(root, "simulation-fixtures/open-lid-mode.csv").readLines().drop(1)
         assertTrue(rows.isNotEmpty())
         val scenarios = rows.map { it.split(',')[0] }.distinct()
-        assertEquals(8, scenarios.size)
+        assertEquals(9, scenarios.size)
 
         scenarios.forEach { scenario ->
             val simulation = OpenLidModeSimulation()
