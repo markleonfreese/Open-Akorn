@@ -73,18 +73,20 @@ class OpenLidModeSimulation {
     }
 
     fun observe(sample: OpenLidSimulationSample): OpenLidSimulationState {
-        if (state != OpenLidSimulationState.WATCHING && state != OpenLidSimulationState.PAUSE_CONFIRMED) return state
+        if (state !in setOf(OpenLidSimulationState.WATCHING, OpenLidSimulationState.POSSIBLE_OPEN,
+                OpenLidSimulationState.PAUSE_REQUESTED, OpenLidSimulationState.PAUSE_CONFIRMED,
+                OpenLidSimulationState.PAUSE_UNKNOWN)) return state
         val previousAt = lastElapsedMillis
+        if (sample.alarmActive) {
+            state = OpenLidSimulationState.ALARM_ACTIVE
+            return state
+        }
         if (!sample.connected || !sample.fresh || sample.pitC == null || !sample.pitC.isFinite()) {
             state = OpenLidSimulationState.UNKNOWN
             return state
         }
         if (sample.elapsedMillis < 0) {
             state = OpenLidSimulationState.UNKNOWN
-            return state
-        }
-        if (sample.alarmActive) {
-            state = OpenLidSimulationState.ALARM_ACTIVE
             return state
         }
         if (sample.profileKey != profileKey || sample.unit != unit || sample.targetC == null ||
