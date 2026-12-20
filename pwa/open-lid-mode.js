@@ -61,20 +61,20 @@
       },
 
       observe(sample = {}) {
-        if (state !== 'WATCHING' && state !== 'PAUSE_CONFIRMED') return state;
+        if (!['WATCHING', 'POSSIBLE_OPEN', 'PAUSE_REQUESTED', 'PAUSE_CONFIRMED', 'PAUSE_UNKNOWN'].includes(state)) return state;
         const { elapsedMillis, pitC, profileKey: sampleProfile, unit: sampleUnit,
           targetC: sampleTarget, fresh = true, connected = true, alarmActive = false } = sample;
         const previousAt = lastElapsedMillis;
+        if (alarmActive === true) {
+          state = 'ALARM_ACTIVE';
+          return state;
+        }
         if (connected !== true || fresh !== true || !Number.isFinite(pitC)) {
           state = 'UNKNOWN';
           return state;
         }
         if (!Number.isSafeInteger(elapsedMillis) || elapsedMillis < 0) {
           state = 'UNKNOWN';
-          return state;
-        }
-        if (alarmActive === true) {
-          state = 'ALARM_ACTIVE';
           return state;
         }
         if (sampleProfile !== profileKey || sampleUnit !== unit || !Number.isFinite(sampleTarget) ||
@@ -127,7 +127,7 @@
       },
 
       operatorOverride() {
-        if (['POSSIBLE_OPEN', 'PAUSE_REQUESTED', 'PAUSE_CONFIRMED', 'PAUSE_UNKNOWN'].includes(state)) {
+        if (['WATCHING', 'POSSIBLE_OPEN', 'PAUSE_REQUESTED', 'PAUSE_CONFIRMED', 'PAUSE_UNKNOWN'].includes(state)) {
           state = 'OVERRIDDEN';
         }
         return state;

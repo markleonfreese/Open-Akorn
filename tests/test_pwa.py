@@ -58,7 +58,7 @@ class PwaTests(unittest.TestCase):
         self.assertLess(html.index('src="/open-lid-mode.js"'), html.index('src="/app.js"'))
         self.assertIn("const isDemo = payload?.demo === true || payload?.source === 'demo'", app)
         self.assertIn('openLidSimulationSection.hidden = !isDemo', app)
-        self.assertIn("'open-akorn-shell-v24'", worker)
+        self.assertIn("'open-akorn-shell-v25'", worker)
         self.assertIn("'/open-lid-mode.js'", worker)
 
     def test_display_unit_preference_is_local_while_graph_history_and_ha_remain_celsius(self):
@@ -72,7 +72,7 @@ class PwaTests(unittest.TestCase):
         self.assertIn("localStorage?.getItem(`open-akorn-display-unit-v1:${location.origin}`)", script)
         self.assertIn('window.OpenAkornTemperatureDisplay.format', script)
         self.assertIn('maxlength="70"', html)
-        self.assertIn("'open-akorn-shell-v24'", worker)
+        self.assertIn("'open-akorn-shell-v25'", worker)
         self.assertIn('src="/temperature-display.js"', html)
         self.assertIn("localStorage?.getItem('open-akorn-chamber-alerts-v1')", script)
         self.assertIn("const summary = ['pit', 'probe1', 'probe2']", script)
@@ -618,7 +618,7 @@ class PwaTests(unittest.TestCase):
         self.assertIn("nativeUnit === 'fahrenheit' ? pit?.current_f", tracker)
         self.assertIn("localStorage?.setItem('open-akorn-pit-target-alerts-v1'", script)
         self.assertIn("Notification.permission !== 'granted'", script)
-        self.assertIn("open-akorn-shell-v24", service_worker)
+        self.assertIn("open-akorn-shell-v25", service_worker)
         self.assertIsNone(re.search(r'fetch\([^)]*(command|setTemp|fan|timer)', script, re.IGNORECASE))
 
 
